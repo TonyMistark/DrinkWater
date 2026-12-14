@@ -11,6 +11,8 @@ struct ContentView: View {
     @State private var tab: Tab = .today
     @State private var summaryText = ""
     @State private var showSummary = false
+    /// 本次饮水量：默认取设置里的每杯容量，可随时改。
+    @State private var drinkAmountText = ""
 
     enum Tab: String, CaseIterable, Identifiable {
         case today
@@ -59,7 +61,10 @@ struct ContentView: View {
         }
         .frame(width: 380, height: 600)
         .background(Color(nsColor: .windowBackgroundColor))
-        .onAppear { notifier.refreshAuthorizationStatus() }
+        .onAppear {
+            notifier.refreshAuthorizationStatus()
+            drinkAmountText = String(store.settings.cupML)
+        }
         .sheet(isPresented: $showSummary) {
             SummarySheet(text: summaryText)
         }
@@ -165,12 +170,26 @@ struct ContentView: View {
 
     private var actionButtons: some View {
         VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Text(t("Amount"))
+                TextField("", text: $drinkAmountText)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 64)
+                Text("ml")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Stepper("", value: drinkAmountStepper, in: 1...5000, step: 50)
+                    .labelsHidden()
+                Spacer()
+            }
+
             Button {
-                drink()
+                if let amount = drinkAmount { drink(amount) }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "drop.fill")
-                    Text(t("Drink {} ml", store.settings.cupML))
+                    Text(t("Drink {} ml", drinkAmount ?? store.settings.cupML))
                         .fontWeight(.semibold)
                 }
                 .frame(maxWidth: .infinity)
@@ -179,6 +198,7 @@ struct ContentView: View {
             .buttonStyle(.borderedProminent)
             .tint(.blue)
             .controlSize(.large)
+            .disabled(drinkAmount == nil)
 
             HStack(spacing: 8) {
                 Button {
@@ -744,6 +764,20 @@ struct ContentView: View {
 
     // MARK: - 计算
 
+    /// 输入框里合法（1–5000）的水量；留空或非数字时为 nil。
+    private var drinkAmount: Int? {
+        guard let value = Int(drinkAmountText.trimmed), value > 0 else { return nil }
+        return min(5000, value)
+    }
+
+    /// 步进器也改同一个输入框，两处始终一致。
+    private var drinkAmountStepper: Binding<Int> {
+        Binding(
+            get: { drinkAmount ?? store.settings.cupML },
+            set: { drinkAmountText = String($0) }
+        )
+    }
+
     private var nextReminderTitle: String {
         guard store.settings.enabled else { return t("Reminders paused") }
         if scheduler.isSnoozed {
@@ -787,8 +821,9 @@ struct ContentView: View {
 
     // MARK: - 行为
 
-    private func drink() {
-        store.drink()
+    private func drink(_ ml: Int) {
+        let amount = min(5000, max(1, ml))
+        store.drink(ml: amount)
         scheduler.afterActivity()
         notifier.dismissWindows()
     }

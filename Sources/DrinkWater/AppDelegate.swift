@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
+        setUpMainMenu()
         setUpPopover()
         setUpStatusItem()
 
@@ -69,10 +70,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         scheduler.stop()
     }
 
+    // MARK: - 主菜单
+
+    private func setUpMainMenu() {
+        let mainMenu = NSMenu()
+        let appItem = NSMenuItem()
+        mainMenu.addItem(appItem)
+
+        let appMenu = NSMenu()
+        let about = appMenu.addItem(withTitle: t("About DrinkWater"),
+                                    action: #selector(aboutFromMenu), keyEquivalent: "")
+        about.target = self
+        let settings = appMenu.addItem(withTitle: t("Settings…"),
+                                       action: #selector(openSettingsFromMenu), keyEquivalent: ",")
+        settings.target = self
+        appMenu.addItem(.separator())
+        let quit = appMenu.addItem(withTitle: t("Quit DrinkWater"),
+                                   action: #selector(quitFromMenu), keyEquivalent: "q")
+        quit.target = self
+        appItem.submenu = appMenu
+
+        NSApp.mainMenu = mainMenu
+    }
+
     // MARK: - 菜单栏
 
     private func setUpStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.isVisible = true
         guard let button = statusItem.button else { return }
 
         let image = NSImage(systemSymbolName: "drop.fill", accessibilityDescription: t("Drink Water Reminder"))

@@ -18,6 +18,7 @@ enum TranslationsZh {
         "Allow Focus Access": "允许访问专注状态",
         "Allow access to Focus status to use this.": "允许访问专注状态才能使用这个功能。",
         "Almost there. Two more glasses will do it.": "快达标了，再喝两杯就够。",
+        "Amount": "本次水量",
         "Add Quiet Period": "添加免打扰时段",
         "An unexpected condition stopped the app ({}).": "程序遇到一个没处理的情况，停在了这里（{}）。",
         "App": "应用",
