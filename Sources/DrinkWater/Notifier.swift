@@ -11,6 +11,7 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
     private let store: Store
     private let presenter = ReminderPresenter()
     private let synthesizer = AVSpeechSynthesizer()
+    private let soundLibrary = SoundLibrary()
     private var pulseTimer: Timer?
 
     weak var statusButton: NSStatusBarButton?
@@ -39,16 +40,24 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
 
     func setUp() {
         guard Bundle.main.bundleIdentifier != nil else { return }
-        let center = UNUserNotificationCenter.current()
-        center.delegate = self
+        UNUserNotificationCenter.current().delegate = self
+        refreshActions()
+    }
 
+    /// 通知按钮上的「稍后 N 分钟」跟着设置走：设置一改就重新登记分类。
+    func refreshActions() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
         let drinkAction = UNNotificationAction(identifier: "WATER_DRINK", title: t("I drank"), options: [])
-        let snoozeAction = UNNotificationAction(identifier: "WATER_SNOOZE", title: t("In 10 minutes"), options: [])
+        let snoozeAction = UNNotificationAction(
+            identifier: "WATER_SNOOZE",
+            title: t("Snooze {} min", store.settings.snoozeMinutes),
+            options: []
+        )
         let category = UNNotificationCategory(identifier: "WATER_REMINDER",
                                               actions: [drinkAction, snoozeAction],
                                               intentIdentifiers: [],
                                               options: [])
-        center.setNotificationCategories([category])
+        UNUserNotificationCenter.current().setNotificationCategories([category])
     }
 
     func requestAuthorization() {
@@ -130,6 +139,22 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         playSound()
     }
 
+    /// 选一个自己的音效文件。复制失败或格式不支持就返回 false，设置不变。
+    @discardableResult
+    func importSound(from url: URL) -> Bool {
+        guard let name = try? soundLibrary.importSound(from: url) else { return false }
+        store.settings.customSoundFile = name
+        store.settings.soundEnabled = true
+        playSound()
+        return true
+    }
+
+    /// 回到系统音效。
+    func clearCustomSound() {
+        soundLibrary.remove(store.settings.customSoundFile)
+        store.settings.customSoundFile = ""
+    }
+
     func dismissWindows() {
         presenter.dismissAll()
     }
@@ -148,6 +173,11 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
     }
 
     private func playSound() {
+        if let url = soundLibrary.url(for: store.settings.customSoundFile),
+           let custom = NSSound(contentsOf: url, byReference: true) {
+            custom.play()
+            return
+        }
         let name = NSSound.Name(store.settings.soundName)
         NSSound(named: name)?.play()
     }

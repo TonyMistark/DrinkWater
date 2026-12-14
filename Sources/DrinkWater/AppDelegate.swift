@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         store.settingsChanged = { [weak self] in
             self?.scheduler.recompute()
+            self?.notifier.refreshActions()
             self?.updateStatusTitle()
         }
 
@@ -146,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: t("Open Panel"), action: #selector(openPanelFromMenu), keyEquivalent: "")
         menu.addItem(withTitle: t("Drink {} ml", store.settings.cupML), action: #selector(drinkFromMenu), keyEquivalent: "")
-        menu.addItem(withTitle: t("Remind Me in 10 Minutes"), action: #selector(snoozeFromMenu), keyEquivalent: "")
+        menu.addItem(withTitle: t("Remind Me in {} Minutes", store.settings.snoozeMinutes), action: #selector(snoozeFromMenu), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: t("Settings…"), action: #selector(openSettingsFromMenu), keyEquivalent: ",")
         menu.addItem(withTitle: t("Check for Updates…"), action: #selector(checkUpdatesFromMenu), keyEquivalent: "")
@@ -206,7 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleSnooze() {
-        scheduler.snooze(minutes: 10)
+        scheduler.snooze(minutes: store.settings.snoozeMinutes)
         notifier.dismissWindows()
     }
 

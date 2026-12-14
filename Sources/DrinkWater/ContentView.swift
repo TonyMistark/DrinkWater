@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject private var store: Store
@@ -13,6 +14,7 @@ struct ContentView: View {
     @State private var showSummary = false
     /// 本次饮水量：默认取设置里的每杯容量，可随时改。
     @State private var drinkAmountText = ""
+    @State private var soundImportFailed = false
 
     enum Tab: String, CaseIterable, Identifiable {
         case today
@@ -202,9 +204,9 @@ struct ContentView: View {
 
             HStack(spacing: 8) {
                 Button {
-                    scheduler.snooze(minutes: 10)
+                    scheduler.snooze(minutes: store.settings.snoozeMinutes)
                 } label: {
-                    Label(t("10 min later"), systemImage: "clock.arrow.circlepath")
+                    Label(t("{} min later", store.settings.snoozeMinutes), systemImage: "clock.arrow.circlepath")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
@@ -500,6 +502,21 @@ struct ContentView: View {
                         .labelsHidden()
                         .datePickerStyle(.field)
                 }
+
+                Divider()
+
+                HStack {
+                    Text(t("Snooze length"))
+                    Spacer()
+                    Picker("", selection: $store.settings.snoozeMinutes) {
+                        ForEach([5, 10, 30], id: \.self) { minutes in
+                            Text(t("{} min", minutes)).tag(minutes)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 150)
+                }
             }
 
             SettingsCard(title: t("Quiet Hours")) {
@@ -581,9 +598,36 @@ struct ContentView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .disabled(!store.settings.customSoundFile.isEmpty)
 
                         Button(t("Preview")) { notifier.previewSound() }
                             .buttonStyle(.link)
+                    }
+
+                    HStack(spacing: 6) {
+                        Button(t("Choose Sound…")) { pickSoundFile() }
+                            .buttonStyle(.link)
+                        if store.settings.customSoundFile.isEmpty {
+                            Text(t("Using a system sound"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(store.settings.customSoundFile)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Button(t("Remove")) { notifier.clearCustomSound() }
+                                .buttonStyle(.link)
+                                .font(.caption2)
+                        }
+                        Spacer()
+                    }
+
+                    if soundImportFailed {
+                        Text(t("That sound file could not be used."))
+                            .font(.caption2)
+                            .foregroundStyle(.red)
                     }
                 }
             }
@@ -826,6 +870,16 @@ struct ContentView: View {
         store.drink(ml: amount)
         scheduler.afterActivity()
         notifier.dismissWindows()
+    }
+
+    private func pickSoundFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = t("Pick an audio file for the reminder sound.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        soundImportFailed = !notifier.importSound(from: url)
     }
 
     private func timeBinding(_ keyPath: WritableKeyPath<AppSettings, Int>) -> Binding<Date> {

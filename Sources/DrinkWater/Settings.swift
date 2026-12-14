@@ -68,6 +68,8 @@ struct AppSettings: Codable, Equatable {
     // 提醒节奏
     var enabled: Bool = true
     var intervalMinutes: Int = 45
+    /// 「稍后提醒」的时长，只给 5 / 10 / 30 三档。
+    var snoozeMinutes: Int = 10
     var activeStartMinutes: Int = 9 * 60
     var activeEndMinutes: Int = 21 * 60
     /// 免打扰时段；为空表示不额外屏蔽。
@@ -81,6 +83,8 @@ struct AppSettings: Codable, Equatable {
     var fullscreenOverlay: Bool = false
     var soundEnabled: Bool = true
     var soundName: String = "Glass"
+    /// 自己选的音效文件名（存在 `sounds` 目录里）；空串 = 用系统音效。
+    var customSoundFile: String = ""
     var speechEnabled: Bool = false
     var menuBarPulse: Bool = true
     /// 专注模式期间暂缓提醒（不弹、不响、不推送），结束后补一次
@@ -105,6 +109,7 @@ struct AppSettings: Codable, Equatable {
         let d = AppSettings()
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
         intervalMinutes = try c.decodeIfPresent(Int.self, forKey: .intervalMinutes) ?? d.intervalMinutes
+        snoozeMinutes = try c.decodeIfPresent(Int.self, forKey: .snoozeMinutes) ?? d.snoozeMinutes
         activeStartMinutes = try c.decodeIfPresent(Int.self, forKey: .activeStartMinutes) ?? d.activeStartMinutes
         activeEndMinutes = try c.decodeIfPresent(Int.self, forKey: .activeEndMinutes) ?? d.activeEndMinutes
         quietPeriods = try c.decodeIfPresent([QuietPeriod].self, forKey: .quietPeriods) ?? d.quietPeriods
@@ -115,6 +120,7 @@ struct AppSettings: Codable, Equatable {
         fullscreenOverlay = try c.decodeIfPresent(Bool.self, forKey: .fullscreenOverlay) ?? d.fullscreenOverlay
         soundEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundEnabled) ?? d.soundEnabled
         soundName = try c.decodeIfPresent(String.self, forKey: .soundName) ?? d.soundName
+        customSoundFile = try c.decodeIfPresent(String.self, forKey: .customSoundFile) ?? d.customSoundFile
         speechEnabled = try c.decodeIfPresent(Bool.self, forKey: .speechEnabled) ?? d.speechEnabled
         menuBarPulse = try c.decodeIfPresent(Bool.self, forKey: .menuBarPulse) ?? d.menuBarPulse
         muteDuringFocus = try c.decodeIfPresent(Bool.self, forKey: .muteDuringFocus) ?? d.muteDuringFocus
