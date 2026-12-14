@@ -100,9 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.isVisible = true
         guard let button = statusItem.button else { return }
 
-        let image = NSImage(systemSymbolName: "drop.fill", accessibilityDescription: t("Drink Water Reminder"))
-        image?.isTemplate = true
-        button.image = image
+        button.image = BrandIcon.statusBar()
         button.imagePosition = .imageLeading
         button.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         button.target = self

@@ -166,10 +166,8 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         guard let button = statusButton else { return }
         pulseTimer?.invalidate()
 
-        let filled = NSImage(systemSymbolName: "drop.fill", accessibilityDescription: nil)
-        let outline = NSImage(systemSymbolName: "drop", accessibilityDescription: nil)
-        filled?.isTemplate = true
-        outline?.isTemplate = true
+        let filled = BrandIcon.statusBar(filled: true)
+        let outline = BrandIcon.statusBar()
 
         var count = 0
         pulseTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self, weak button] timer in
@@ -181,7 +179,7 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
             button.image = (count % 2 == 0) ? filled : outline
             if count >= 16 {
                 timer.invalidate()
-                button.image = filled
+                button.image = outline
                 self?.pulseTimer = nil
             }
         }
