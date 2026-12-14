@@ -83,6 +83,12 @@ final class Store: ObservableObject {
         min(1, Double(todayTotal) / Double(max(1, settings.dailyGoalML)))
     }
 
+    /// 真正喝下最后一杯的时间。`lastActionAt` 会被提醒本身推进，不能拿来
+    /// 回答「距上次喝水多久」。
+    var lastDrinkAt: Date? {
+        records.map(\.date).max()
+    }
+
     func last7Days() -> [DayTotal] {
         lastDays(7)
     }

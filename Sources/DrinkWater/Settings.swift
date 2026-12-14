@@ -137,3 +137,52 @@ enum TimeText {
         return s == 0 ? t("in {}m", m) : t("in {}m {}s", m, s)
     }
 }
+
+// MARK: - 距上次喝水
+
+/// 菜单栏上的「距上次喝水多久」。
+///
+/// 逐级展开：分钟 → 小时 → 天 → 周 → 月 → 年，零单位不显示。
+/// 月按 30 天、年按 365 天折算——菜单栏只需要一个稳定、可读的近似值，
+/// 不跟着日历的月末跳动。
+enum ElapsedText {
+    private static let yearMinutes = 365 * 24 * 60
+    private static let monthMinutes = 30 * 24 * 60
+    private static let weekMinutes = 7 * 24 * 60
+    private static let dayMinutes = 24 * 60
+
+    static func describe(_ seconds: TimeInterval, language: Language = L10n.current) -> String {
+        let totalMinutes = Int(max(0, seconds)) / 60
+        guard totalMinutes > 0 else {
+            return language == .chinese ? "刚刚" : "Just now"
+        }
+
+        let values = components(totalMinutes)
+        let units: [(chinese: String, english: String)] = [
+            ("年", "yr"), ("月", "mo"), ("周", "wk"), ("天", "d"), ("小时", "hr"), ("分钟", "min")
+        ]
+
+        let parts = values.enumerated().compactMap { index, value -> String? in
+            guard value > 0 else { return nil }
+            return language == .chinese
+                ? "\(value)\(units[index].chinese)"
+                : "\(value) \(units[index].english)"
+        }
+        return parts.joined(separator: language == .chinese ? "" : " ")
+    }
+
+    private static func components(_ totalMinutes: Int) -> [Int] {
+        var rest = totalMinutes
+        let years = rest / yearMinutes
+        rest %= yearMinutes
+        let months = rest / monthMinutes
+        rest %= monthMinutes
+        let weeks = rest / weekMinutes
+        rest %= weekMinutes
+        let days = rest / dayMinutes
+        rest %= dayMinutes
+        let hours = rest / 60
+        let minutes = rest % 60
+        return [years, months, weeks, days, hours, minutes]
+    }
+}

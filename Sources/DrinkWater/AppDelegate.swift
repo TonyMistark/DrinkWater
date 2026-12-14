@@ -37,12 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         scheduler.start()
-        scheduler.$remainingSeconds
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateStatusTitle() }
-            .store(in: &cancellables)
-        scheduler.$isSnoozed
-            .receive(on: DispatchQueue.main)
+        // 顶栏文字自己走一秒一次的时钟：不依赖提醒是否启用、是否正在倒计时，
+        // 暂停提醒时也照样按分钟刷新。
+        Timer.publish(every: 1, on: .main, in: .common)
+            .autoconnect()
             .sink { [weak self] _ in self?.updateStatusTitle() }
             .store(in: &cancellables)
 
@@ -181,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.drink()
         scheduler.afterActivity()
         notifier.dismissWindows()
+        updateStatusTitle()
     }
 
     private func handleSnooze() {
@@ -191,19 +190,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func handleWake() {
         services.focus.refresh()
         scheduler.recompute()
+        updateStatusTitle()
     }
 
     private func updateStatusTitle() {
-        guard let button = statusItem?.button else { return }
+        guard let statusItem, let button = statusItem.button else { return }
         let title: String
-        if !store.settings.enabled {
-            title = ""
-        } else if scheduler.remainingSeconds <= 0 {
-            title = t("Now")
+        if let lastDrink = store.lastDrinkAt {
+            title = ElapsedText.describe(Date().timeIntervalSince(lastDrink))
         } else {
-            let minutes = max(1, (scheduler.remainingSeconds + 59) / 60)
-            title = "\(minutes)m"
+            title = t("No drinks yet")
         }
+        button.toolTip = t("Time since last drink")
+        button.setAccessibilityLabel(t("Time since last drink"))
+        button.setAccessibilityValue(title)
         if button.title != title {
             button.title = title
         }
