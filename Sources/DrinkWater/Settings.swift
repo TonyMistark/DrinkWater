@@ -62,6 +62,19 @@ struct QuietPeriod: Codable, Identifiable, Equatable {
     }
 }
 
+// MARK: - 提醒文案
+
+/// 用户自己写的一条提醒正文。带 id 是为了在列表里稳定地增删改。
+struct ReminderLine: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var text: String = ""
+
+    init(id: UUID = UUID(), text: String = "") {
+        self.id = id
+        self.text = text
+    }
+}
+
 // MARK: - 设置
 
 struct AppSettings: Codable, Equatable {
@@ -76,6 +89,8 @@ struct AppSettings: Codable, Equatable {
     var quietPeriods: [QuietPeriod] = []
     var dailyGoalML: Int = 2000
     var cupML: Int = 250
+    /// 体重（kg）；0 表示没填，按体重推荐目标就不可用。
+    var weightKG: Int = 0
 
     // Mac 本机通知方式
     var systemBanner: Bool = true
@@ -87,6 +102,8 @@ struct AppSettings: Codable, Equatable {
     var customSoundFile: String = ""
     var speechEnabled: Bool = false
     var menuBarPulse: Bool = true
+    /// 自己的提醒文案；空数组表示用内置文案库。
+    var reminderLines: [ReminderLine] = []
     /// 专注模式期间暂缓提醒（不弹、不响、不推送），结束后补一次
     var muteDuringFocus: Bool = true
 
@@ -115,6 +132,7 @@ struct AppSettings: Codable, Equatable {
         quietPeriods = try c.decodeIfPresent([QuietPeriod].self, forKey: .quietPeriods) ?? d.quietPeriods
         dailyGoalML = try c.decodeIfPresent(Int.self, forKey: .dailyGoalML) ?? d.dailyGoalML
         cupML = try c.decodeIfPresent(Int.self, forKey: .cupML) ?? d.cupML
+        weightKG = try c.decodeIfPresent(Int.self, forKey: .weightKG) ?? d.weightKG
         systemBanner = try c.decodeIfPresent(Bool.self, forKey: .systemBanner) ?? d.systemBanner
         reminderPanel = try c.decodeIfPresent(Bool.self, forKey: .reminderPanel) ?? d.reminderPanel
         fullscreenOverlay = try c.decodeIfPresent(Bool.self, forKey: .fullscreenOverlay) ?? d.fullscreenOverlay
@@ -123,6 +141,7 @@ struct AppSettings: Codable, Equatable {
         customSoundFile = try c.decodeIfPresent(String.self, forKey: .customSoundFile) ?? d.customSoundFile
         speechEnabled = try c.decodeIfPresent(Bool.self, forKey: .speechEnabled) ?? d.speechEnabled
         menuBarPulse = try c.decodeIfPresent(Bool.self, forKey: .menuBarPulse) ?? d.menuBarPulse
+        reminderLines = try c.decodeIfPresent([ReminderLine].self, forKey: .reminderLines) ?? d.reminderLines
         muteDuringFocus = try c.decodeIfPresent(Bool.self, forKey: .muteDuringFocus) ?? d.muteDuringFocus
         pushProvider = try c.decodeIfPresent(PushProvider.self, forKey: .pushProvider) ?? d.pushProvider
         barkServer = try c.decodeIfPresent(String.self, forKey: .barkServer) ?? d.barkServer

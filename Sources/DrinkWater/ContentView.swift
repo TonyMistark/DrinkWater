@@ -645,6 +645,90 @@ struct ContentView: View {
                     Stepper("", value: $store.settings.cupML, in: 100...600, step: 50)
                         .labelsHidden()
                 }
+                Divider()
+                stepperRow(title: t("Body weight"),
+                           value: store.settings.weightKG > 0 ? t("{} kg", store.settings.weightKG) : t("Not set")) {
+                    Stepper("", value: $store.settings.weightKG, in: 0...200, step: 1)
+                        .labelsHidden()
+                }
+
+                if let advice = goalAdvice {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(t("Suggested goal: {} ml a day", advice.goalML))
+                            .font(.caption)
+                        Text(t("About {} cups, one every {} min, between {} and {}.",
+                               advice.cups,
+                               advice.intervalMinutes,
+                               TimeText.minutesLabel(store.settings.activeStartMinutes),
+                               TimeText.minutesLabel(store.settings.activeEndMinutes)))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(t("Use suggestion")) {
+                            store.settings.dailyGoalML = advice.goalML
+                            store.settings.intervalMinutes = advice.intervalMinutes
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption2)
+                    }
+                    .padding(.top, 2)
+                }
+            }
+
+            SettingsCard(title: t("Reminder copy")) {
+                if store.settings.reminderLines.isEmpty {
+                    ForEach(ReminderCopy.defaultLines, id: \.self) { line in
+                        Text(line)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button(t("Edit copy")) {
+                        store.settings.reminderLines = ReminderCopy.defaultLines.map { ReminderLine(text: $0) }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                } else {
+                    ForEach($store.settings.reminderLines) { $line in
+                        HStack(spacing: 6) {
+                            TextField("", text: $line.text, axis: .vertical)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.caption)
+                                .lineLimit(1...3)
+                            Button {
+                                let id = line.id
+                                store.settings.reminderLines.removeAll { $0.id == id }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .help(t("Delete"))
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            store.settings.reminderLines.append(ReminderLine())
+                        } label: {
+                            Label(t("Add line"), systemImage: "plus")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button(t("Restore defaults")) {
+                            store.settings.reminderLines = []
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption2)
+                    }
+
+                    Text(t("One line per reminder. Empty lines are skipped."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             SettingsCard(title: t("Mac notification channels")) {
@@ -888,6 +972,13 @@ struct ContentView: View {
             get: { drinkAmount ?? store.settings.cupML },
             set: { drinkAmountText = String($0) }
         )
+    }
+
+    private var goalAdvice: GoalAdvisor.Recommendation? {
+        GoalAdvisor.recommend(weightKG: store.settings.weightKG,
+                              activeStartMinutes: store.settings.activeStartMinutes,
+                              activeEndMinutes: store.settings.activeEndMinutes,
+                              cupML: store.settings.cupML)
     }
 
     private var nextReminderTitle: String {

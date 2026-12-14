@@ -19,16 +19,6 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
     var onDrink: (() -> Void)?
     var onSnooze: (() -> Void)?
 
-    private let messages: [(String, String)] = [
-        (t("Time for water"), t("Stand up, grab a glass, and give your shoulders a stretch.")),
-        (t("Hydration check"), t("A few sips will keep your head clear.")),
-        (t("Don't wait until you're thirsty"), t("One glass now makes the rest of the day easier.")),
-        (t("Your glass is waiting"), t("Put down what you're doing and take a sip.")),
-        (t("Small sips work best"), t("150–250 ml at a time beats one big gulp.")),
-        (t("You're almost there"), t("One more glass to get closer to today's goal.")),
-        (t("Quick reminder"), t("Sitting still plus dehydration is the fastest way to feel sleepy."))
-    ]
-
     init(store: Store) {
         self.store = store
         super.init()
@@ -83,7 +73,9 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
 
     func notify(isTest: Bool = false) {
         let settings = store.settings
-        let sample = messages.randomElement() ?? (t("Time for water"), t("Stand up, grab a glass, and give your shoulders a stretch."))
+        let lines = ReminderCopy.effectiveLines(settings.reminderLines)
+        let sample = (ReminderCopy.titles.randomElement() ?? t("Time for water"),
+                      lines.randomElement() ?? ReminderCopy.defaultLines.first ?? "")
         let title = isTest ? t("Water reminder test") : sample.0
         let body = isTest ? t("If you can see this, the notification channel works.") : sample.1
         let progress = t("Today {} / {} ml · {}/{} cups",
