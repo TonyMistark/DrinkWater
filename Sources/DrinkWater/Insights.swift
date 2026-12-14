@@ -12,6 +12,19 @@ struct DrinkStats {
     let bestStartHour: Int?  // 最常喝水时段的起点（两小时一档）
 }
 
+/// 一个周期（7 天 / 30 天）的趋势，连同与「上一个等长周期」的对比。
+struct PeriodTrend {
+    let days: Int
+    let entries: [DayTotal]
+    let total: Int
+    let averageDay: Int
+    let goalDays: Int
+    let streak: Int
+    let previousTotal: Int
+    /// 与上个周期相比的变化百分比；上个周期一滴都没有时算不出百分比，为 nil。
+    let changePercent: Int?
+}
+
 enum DrinkInsights {
     static func stats(
         records: [DrinkRecord],
@@ -72,6 +85,47 @@ enum DrinkInsights {
             averageCup: averageCup,
             bestStartHour: best.map { $0.key * 2 }
         )
+    }
+
+    /// 一个周期的趋势：当前窗口的逐日明细 + 与上一个等长窗口的总量对比。
+    static func trend(
+        records: [DrinkRecord],
+        settings: AppSettings,
+        days: Int,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> PeriodTrend {
+        let window = max(1, days)
+        let current = stats(records: records, settings: settings, days: window, now: now, calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        guard let previousStart = calendar.date(byAdding: .day, value: -(2 * window - 1), to: today),
+              let currentStart = calendar.date(byAdding: .day, value: -(window - 1), to: today)
+        else {
+            return PeriodTrend(days: window, entries: [], total: current.total,
+                               averageDay: current.averageDay, goalDays: current.goalDays,
+                               streak: current.streak, previousTotal: 0, changePercent: nil)
+        }
+
+        let previousTotal = records
+            .filter { $0.date >= previousStart && $0.date < currentStart }
+            .reduce(0) { $0 + $1.ml }
+
+        let changePercent: Int? = previousTotal > 0
+            ? Int(((Double(current.total - previousTotal) / Double(previousTotal)) * 100).rounded())
+            : nil
+
+        let entries: [DayTotal] = (0..<window).reversed().compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            let total = records
+                .filter { calendar.isDate($0.date, inSameDayAs: day) }
+                .reduce(0) { $0 + $1.ml }
+            return DayTotal(id: day, date: day, total: total)
+        }
+
+        return PeriodTrend(days: window, entries: entries, total: current.total,
+                           averageDay: current.averageDay, goalDays: current.goalDays,
+                           streak: current.streak, previousTotal: previousTotal,
+                           changePercent: changePercent)
     }
 
     /// 一段可以直接读、也可以复制的总结。数字都来自 stats，措辞走 t()。

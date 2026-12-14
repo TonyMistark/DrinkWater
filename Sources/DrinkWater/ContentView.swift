@@ -15,6 +15,8 @@ struct ContentView: View {
     /// 本次饮水量：默认取设置里的每杯容量，可随时改。
     @State private var drinkAmountText = ""
     @State private var soundImportFailed = false
+    @State private var trendDays = 7
+    @State private var exportFailed = false
 
     enum Tab: String, CaseIterable, Identifiable {
         case today
@@ -224,10 +226,17 @@ struct ContentView: View {
     }
 
     private var weekCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(t("Last 7 Days"))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+        let streak = DrinkInsights.stats(records: store.records, settings: store.settings, days: 30).streak
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(t("Last 7 Days"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(t("{} days in a row", streak))
+                    .font(.caption2)
+                    .foregroundStyle(streak >= 2 ? Color.blue : Color.secondary)
+            }
 
             HStack(alignment: .bottom, spacing: 6) {
                 ForEach(store.last7Days()) { day in
@@ -279,8 +288,52 @@ struct ContentView: View {
         VStack(spacing: 12) {
             summaryCard
             reportCard
+            trendCard
             distributionCard
             recordsCard
+        }
+    }
+
+    private var trendCard: some View {
+        let trend = DrinkInsights.trend(records: store.records, settings: store.settings, days: trendDays)
+        return SettingsCard(title: t("Trend")) {
+            Picker("", selection: $trendDays) {
+                Text(t("Week")).tag(7)
+                Text(t("Month")).tag(30)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(trend.entries) { day in
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        .fill(reportBarColor(for: day))
+                        .frame(height: reportBarHeight(for: day))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(height: 56, alignment: .bottom)
+
+            LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading),
+                                GridItem(.flexible(), alignment: .leading)],
+                      spacing: 8) {
+                metric(t("Total"), t("{} ml", trend.total))
+                metric(t("Average day"), t("{} ml", trend.averageDay))
+                metric(t("Days on goal"), t("{} / {}", trend.goalDays, trend.days))
+                metric(t("Streak"), t("{} days", trend.streak))
+            }
+
+            if let change = trend.changePercent {
+                Text(t("{}% compared with the previous {} days", change, trend.days))
+                    .font(.caption2)
+                    .foregroundStyle(change >= 0 ? Color.blue : Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(t("No drinks in the previous period to compare."))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -409,6 +462,21 @@ struct ContentView: View {
                         .padding(.vertical, 2)
                     }
                 }
+            }
+
+            Button {
+                exportCSV()
+            } label: {
+                Label(t("Export CSV…"), systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(store.records.isEmpty)
+
+            if exportFailed {
+                Text(t("Could not write the CSV file."))
+                    .font(.caption2)
+                    .foregroundStyle(.red)
             }
         }
     }
@@ -870,6 +938,19 @@ struct ContentView: View {
         store.drink(ml: amount)
         scheduler.afterActivity()
         notifier.dismissWindows()
+    }
+
+    private func exportCSV() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.nameFieldStringValue = CSVExport.suggestedFilename()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try CSVExport.text(records: store.records).write(to: url, atomically: true, encoding: .utf8)
+            exportFailed = false
+        } catch {
+            exportFailed = true
+        }
     }
 
     private func pickSoundFile() {

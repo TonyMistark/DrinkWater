@@ -101,4 +101,45 @@ struct InsightsTests {
         #expect(buckets.map(\.ml) == [100, 200, 300, 400])
         #expect(buckets.reduce(0) { $0 + $1.ml } == 1000)
     }
+
+    // MARK: - 趋势
+
+    @Test("趋势：本周与上一周的总量对比按周期边界算")
+    func trendComparesPreviousPeriod() {
+        var settings = AppSettings()
+        settings.dailyGoalML = 2000
+
+        let records = [
+            record(daysAgo: 0, hour: 10, ml: 1000),   // 本周
+            record(daysAgo: 1, hour: 10, ml: 1000),
+            record(daysAgo: 7, hour: 10, ml: 1000),   // 上一周（7 天前）
+            record(daysAgo: 8, hour: 10, ml: 500)     // 上一周（8 天前）
+        ]
+
+        let trend = DrinkInsights.trend(records: records, settings: settings, days: 7,
+                                        now: now, calendar: calendar)
+        #expect(trend.total == 2000)
+        #expect(trend.previousTotal == 1500)
+        #expect(trend.changePercent == 33)        // (2000-1500)/1500 ≈ +33%
+        #expect(trend.entries.count == 7)
+        #expect(trend.entries.last?.total == 1000)
+    }
+
+    @Test("趋势：上一周期没有记录时不给百分比，不拿 0 当除数")
+    func trendWithoutPreviousData() {
+        let records = [record(daysAgo: 0, hour: 10, ml: 500)]
+        let trend = DrinkInsights.trend(records: records, settings: AppSettings(), days: 7,
+                                        now: now, calendar: calendar)
+        #expect(trend.total == 500)
+        #expect(trend.previousTotal == 0)
+        #expect(trend.changePercent == nil)
+    }
+
+    @Test("趋势：30 天窗口逐日明细条数与窗口一致")
+    func trendEntriesMatchWindow() {
+        let trend = DrinkInsights.trend(records: [], settings: AppSettings(), days: 30,
+                                        now: now, calendar: calendar)
+        #expect(trend.entries.count == 30)
+        #expect(trend.entries.allSatisfy { $0.total == 0 })
+    }
 }
