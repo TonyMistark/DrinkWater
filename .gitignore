@@ -1,5 +1,7 @@
 .build/
 dist/
 Assets/AppIcon.iconset/
+.screenshots/
+.trae/
 .DS_Store
 .metadata_never_index
