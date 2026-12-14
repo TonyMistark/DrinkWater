@@ -10,8 +10,18 @@ enum WorkWindow {
         return minuteOfDay >= start || minuteOfDay < end  // 跨零点
     }
 
-    static func nextStart(after date: Date, startMinutes: Int) -> Date {
-        let calendar = Calendar.current
+    static func minuteOfDay(_ date: Date, calendar: Calendar = .current) -> Int {
+        let comps = calendar.dateComponents([.hour, .minute], from: date)
+        return (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+    }
+
+    static func contains(_ date: Date, settings: AppSettings, calendar: Calendar = .current) -> Bool {
+        contains(minuteOfDay: minuteOfDay(date, calendar: calendar),
+                 start: settings.activeStartMinutes,
+                 end: settings.activeEndMinutes)
+    }
+
+    static func nextStart(after date: Date, startMinutes: Int, calendar: Calendar = .current) -> Date {
         let todayStart = calendar.startOfDay(for: date)
         guard let startToday = calendar.date(byAdding: .minute, value: startMinutes, to: todayStart) else {
             return date
@@ -21,14 +31,65 @@ enum WorkWindow {
     }
 
     /// 把时间点收拢进工作时段；落在时段外就顺延到下一次开始
-    static func clamp(_ date: Date, settings: AppSettings) -> Date {
-        let calendar = Calendar.current
-        let comps = calendar.dateComponents([.hour, .minute], from: date)
-        let minuteOfDay = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
-        if contains(minuteOfDay: minuteOfDay, start: settings.activeStartMinutes, end: settings.activeEndMinutes) {
-            return date
+    static func clamp(_ date: Date, settings: AppSettings, calendar: Calendar = .current) -> Date {
+        if contains(date, settings: settings, calendar: calendar) { return date }
+        return nextStart(after: date, startMinutes: settings.activeStartMinutes, calendar: calendar)
+    }
+}
+
+// MARK: - 免打扰时段
+
+enum QuietHours {
+    static func contains(_ date: Date, in periods: [QuietPeriod], calendar: Calendar = .current) -> Bool {
+        let minute = WorkWindow.minuteOfDay(date, calendar: calendar)
+        return periods.contains { $0.contains(minuteOfDay: minute) }
+    }
+
+    /// 若 `date` 落在某个免打扰时段里，返回该时段结束后的第一个时间点；
+    /// 否则原样返回。多个时段首尾相接时继续往后推到全部结束。
+    static func nextAllowed(after date: Date, periods: [QuietPeriod], calendar: Calendar = .current) -> Date {
+        guard !periods.isEmpty else { return date }
+        var current = date
+        // 每个时段最多把时间推到它自己的结束点，向前推进必然收敛；
+        // 上限只是给脏数据兜底。
+        for _ in 0..<366 {
+            let minute = WorkWindow.minuteOfDay(current, calendar: calendar)
+            guard let period = periods.first(where: { $0.contains(minuteOfDay: minute) }),
+                  let end = endDate(of: period, containing: current, calendar: calendar),
+                  end > current else { break }
+            current = end
         }
-        return nextStart(after: date, startMinutes: settings.activeStartMinutes)
+        return current
+    }
+
+    /// 覆盖 `date` 的这个时段的结束时间——跨零点时落在第二天。
+    private static func endDate(of period: QuietPeriod,
+                                containing date: Date,
+                                calendar: Calendar) -> Date? {
+        let startOfDay = calendar.startOfDay(for: date)
+        guard let todayEnd = calendar.date(byAdding: .minute, value: period.endMinutes, to: startOfDay) else {
+            return nil
+        }
+        return todayEnd > date ? todayEnd : calendar.date(byAdding: .day, value: 1, to: todayEnd)
+    }
+}
+
+// MARK: - 提醒时间规则
+
+enum ReminderRules {
+    /// 把候选时间收拢成「工作时段内、且不在免打扰时段」的最近时间点。
+    static func nextFire(after candidate: Date,
+                         settings: AppSettings,
+                         calendar: Calendar = .current) -> Date {
+        var date = WorkWindow.clamp(candidate, settings: settings, calendar: calendar)
+        for _ in 0..<366 {
+            let allowed = QuietHours.nextAllowed(after: date, periods: settings.quietPeriods, calendar: calendar)
+            let clamped = WorkWindow.clamp(allowed, settings: settings, calendar: calendar)
+            if clamped == allowed { return allowed }
+            if clamped <= date { return clamped }
+            date = clamped
+        }
+        return date
     }
 }
 
@@ -105,15 +166,24 @@ final class ReminderScheduler: ObservableObject {
             if candidate < now { candidate = now }
         }
 
-        nextFireAt = WorkWindow.clamp(candidate, settings: store.settings)
+        nextFireAt = ReminderRules.nextFire(after: candidate, settings: store.settings)
         updateCountdown(now: now)
     }
 
     private func tick() {
         let now = Date()
         if let fire = nextFireAt, now >= fire {
+            // 安全网：免打扰时段或工作时段是后来改的、或者时间点算岔了，
+            // 到点也不能发提醒，重新排到最近的可提醒时间。
+            if !WorkWindow.contains(now, settings: store.settings)
+                || QuietHours.contains(now, in: store.settings.quietPeriods) {
+                nextFireAt = ReminderRules.nextFire(after: now, settings: store.settings)
+                updateCountdown(now: now)
+                return
+            }
             if shouldHoldReminder?() == true {
-                nextFireAt = WorkWindow.clamp(now.addingTimeInterval(5 * 60), settings: store.settings)
+                nextFireAt = ReminderRules.nextFire(after: now.addingTimeInterval(5 * 60),
+                                                    settings: store.settings)
                 updateCountdown(now: now)
                 return
             }

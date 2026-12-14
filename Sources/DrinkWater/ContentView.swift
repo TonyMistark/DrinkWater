@@ -482,6 +482,54 @@ struct ContentView: View {
                 }
             }
 
+            SettingsCard(title: t("Quiet Hours")) {
+                if store.settings.quietPeriods.isEmpty {
+                    Text(t("No quiet periods. Reminders follow the schedule above."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach($store.settings.quietPeriods) { $period in
+                        HStack(spacing: 6) {
+                            DatePicker("", selection: timeBinding($period.startMinutes),
+                                       displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                                .datePickerStyle(.field)
+                            Text("–")
+                                .foregroundStyle(.secondary)
+                            DatePicker("", selection: timeBinding($period.endMinutes),
+                                       displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                                .datePickerStyle(.field)
+                            Spacer()
+                            Button {
+                                let id = period.id
+                                store.settings.quietPeriods.removeAll { $0.id == id }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .help(t("Delete"))
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+
+                Button {
+                    store.settings.quietPeriods.append(QuietPeriod())
+                } label: {
+                    Label(t("Add Quiet Period"), systemImage: "plus")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Text(t("No reminders are sent during these periods. A range can cross midnight, like 22:00 – 07:00."))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             SettingsCard(title: t("Water intake")) {
                 stepperRow(title: t("Daily goal"), value: t("{} ml", store.settings.dailyGoalML)) {
                     Stepper("", value: $store.settings.dailyGoalML, in: 500...5000, step: 100)
@@ -749,6 +797,13 @@ struct ContentView: View {
         Binding(
             get: { minutesToDate(store.settings[keyPath: keyPath]) },
             set: { store.settings[keyPath: keyPath] = minutesFromDate($0) }
+        )
+    }
+
+    private func timeBinding(_ minutes: Binding<Int>) -> Binding<Date> {
+        Binding(
+            get: { minutesToDate(minutes.wrappedValue) },
+            set: { minutes.wrappedValue = minutesFromDate($0) }
         )
     }
 

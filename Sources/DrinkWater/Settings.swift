@@ -37,6 +37,31 @@ enum PushProvider: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - 免打扰时段
+
+/// 一段时间内不发送提醒，比如睡觉或开会。
+///
+/// 时间用「当天第几分钟」表示；开始晚于结束时按跨零点处理
+/// （如 22:00–07:00）。开始与结束相同视为空时段——不生效。
+struct QuietPeriod: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var startMinutes: Int = 22 * 60
+    var endMinutes: Int = 7 * 60
+
+    init(id: UUID = UUID(), startMinutes: Int = 22 * 60, endMinutes: Int = 7 * 60) {
+        self.id = id
+        self.startMinutes = startMinutes
+        self.endMinutes = endMinutes
+    }
+
+    func contains(minuteOfDay: Int) -> Bool {
+        guard startMinutes != endMinutes else { return false }
+        return WorkWindow.contains(minuteOfDay: minuteOfDay,
+                                   start: startMinutes,
+                                   end: endMinutes)
+    }
+}
+
 // MARK: - 设置
 
 struct AppSettings: Codable, Equatable {
@@ -45,6 +70,8 @@ struct AppSettings: Codable, Equatable {
     var intervalMinutes: Int = 45
     var activeStartMinutes: Int = 9 * 60
     var activeEndMinutes: Int = 21 * 60
+    /// 免打扰时段；为空表示不额外屏蔽。
+    var quietPeriods: [QuietPeriod] = []
     var dailyGoalML: Int = 2000
     var cupML: Int = 250
 
@@ -80,6 +107,7 @@ struct AppSettings: Codable, Equatable {
         intervalMinutes = try c.decodeIfPresent(Int.self, forKey: .intervalMinutes) ?? d.intervalMinutes
         activeStartMinutes = try c.decodeIfPresent(Int.self, forKey: .activeStartMinutes) ?? d.activeStartMinutes
         activeEndMinutes = try c.decodeIfPresent(Int.self, forKey: .activeEndMinutes) ?? d.activeEndMinutes
+        quietPeriods = try c.decodeIfPresent([QuietPeriod].self, forKey: .quietPeriods) ?? d.quietPeriods
         dailyGoalML = try c.decodeIfPresent(Int.self, forKey: .dailyGoalML) ?? d.dailyGoalML
         cupML = try c.decodeIfPresent(Int.self, forKey: .cupML) ?? d.cupML
         systemBanner = try c.decodeIfPresent(Bool.self, forKey: .systemBanner) ?? d.systemBanner
