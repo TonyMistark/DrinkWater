@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private var lastStatusRebuildAt = Date.distantPast
     private var statusRebuildBackoff: TimeInterval = 4
     private var isStatusMenuOpen = false
+    /// 上一次判定的「是否被系统收编」，用来只在翻转时写日志。
+    private var lastHostedState: Bool?
     /// ⌘Q 的兜底监听：菜单之外再拦一道，焦点在哪都能彻底退出。
     private var quitShortcutMonitor: Any?
     /// 设置页改「图标 + 文字 / 仅文字」后通知顶栏刷新。
@@ -240,7 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         guard let window = statusItem?.button?.window,
               let screen = window.screen ?? NSScreen.main
         else {
-            MenuBarHealth.shared.setUnavailable(false)
+            noteHosting(nil, window: nil, screen: nil)
             return
         }
         let hosted = StatusItemHosting.isHosted(
@@ -248,16 +250,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             screenFrame: screen.frame,
             visibleFrame: screen.visibleFrame
         )
-        if hosted == false {
-            let thickness = StatusItemHosting.menuBarThickness(
-                screenFrame: screen.frame, visibleFrame: screen.visibleFrame
-            )
-            StatusItemLog.write(
-                "not hosted itemH=\(window.frame.height) barH=\(thickness)"
-                + " win=\(window.frame) screen=\(screen.frame)"
-            )
-        }
+        noteHosting(hosted, window: window, screen: screen)
         MenuBarHealth.shared.setUnavailable(hosted == false)
+    }
+
+    /// 只在**状态翻转**时写日志：体检两秒一次，逐次写真会把日志刷成几 MB。
+    private func noteHosting(_ hosted: Bool?, window: NSWindow?, screen: NSScreen?) {
+        defer { lastHostedState = hosted }
+        guard hosted != lastHostedState else { return }
+
+        guard hosted == false, let window, let screen else {
+            StatusItemLog.write("hosting \(hosted.map { $0 ? "ok" : "missing" } ?? "unknown")")
+            return
+        }
+        let thickness = StatusItemHosting.menuBarThickness(
+            screenFrame: screen.frame, visibleFrame: screen.visibleFrame
+        )
+        StatusItemLog.write(
+            "not hosted itemH=\(window.frame.height) barH=\(thickness)"
+            + " win=\(window.frame) screen=\(screen.frame)"
+        )
     }
 
     /// 「图标 + 文字」还是「仅文字」：仅文字最窄，菜单栏挤满系统图标时
