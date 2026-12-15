@@ -21,6 +21,10 @@ struct AppSettingsView: View {
     /// 「跟随系统」；`L10n.userPreference` 读的是同一个 UserDefaults 键。
     @AppStorage("drinkwater.language") private var languageChoice = L10n.defaultLanguage.rawValue
 
+    /// 顶栏显示方式。菜单栏被系统图标挤满、顶栏项老是消失时，
+    /// 切到「仅文字」能把宽度压到最窄，至少保住时长文字。
+    @AppStorage(StatusDisplayMode.defaultsKey) private var displayMode = StatusDisplayMode.iconAndText.rawValue
+
     var body: some View {
         Form {
             Section(t("Language")) {
@@ -31,6 +35,17 @@ struct AppSettingsView: View {
                     }
                 }
                 Text(t("Takes effect the next time DrinkWater opens — menus and windows are built at launch."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+
+            Section(t("Menu Bar")) {
+                Picker(t("Status item shows"), selection: $displayMode) {
+                    ForEach(StatusDisplayMode.allCases) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
+                }
+                Text(t("Text only is the narrowest. Pick it when the menu bar is crowded and the item keeps disappearing."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }

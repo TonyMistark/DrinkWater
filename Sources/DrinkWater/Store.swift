@@ -28,8 +28,9 @@ final class Store: ObservableObject {
         var lastActionAt: Date
     }
 
-    init() {
-        let support = FileManager.default
+    /// `directory` 只给测试用：传临时目录，避免读写真实的 Application Support。
+    init(directory: URL? = nil) {
+        let support = directory ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("DrinkWater", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
@@ -123,6 +124,19 @@ final class Store: ObservableObject {
     func deleteRecord(_ id: UUID) {
         records.removeAll { $0.id == id }
         save()
+    }
+
+    /// 修改一条已有记录的时间与水量。水量非法或记录不存在时返回 false，
+    /// 原记录保持不动；成功则立即落盘，今日进度、统计与顶栏时长都随之刷新。
+    @discardableResult
+    func updateRecord(_ id: UUID, date: Date, ml: Int) -> Bool {
+        guard RecordEdit.allowedML.contains(ml),
+              let index = records.firstIndex(where: { $0.id == id })
+        else { return false }
+        records[index].date = date
+        records[index].ml = ml
+        save()
+        return true
     }
 
     /// 提醒已发出：把计时基准推到当前时间，下一次按间隔重新算

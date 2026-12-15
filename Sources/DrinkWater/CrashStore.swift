@@ -24,6 +24,11 @@ final class CrashStore: ObservableObject {
     let maxReports: Int
     /// 超过这么久的自动清掉。
     let maxAge: TimeInterval
+    /// 「没有现场」的那一轮活多久才值得报一声。
+    ///
+    /// 重编译、重启、换版本都会把上一轮结束掉，现场文件留在盘上；
+    /// 只活了几十秒的进程，用户根本没来得及用它，报出来只是噪音。
+    static let shortSessionLimit: TimeInterval = 180
     /// 正式版的账本里不显示开发版留下的报告（`version: dev`）。
     ///
     /// 开发时被 `kill -9`、被重编译挤掉都是常态，那些「没有正常退出」不是
@@ -106,6 +111,14 @@ final class CrashStore: ObservableObject {
                 ?? clock()
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             let raw = CrashRaw.parse(text)
+            // 现场文件是启动时预建的，创建时间就是**上一轮的启动时间**。
+            // 只有头没有帧、又只活了几十秒的进程，是被重编译/重启挤掉的开发循环，
+            // 不是读者眼里的「应用突然没了」：连着几轮会给读者连开几屏报告。
+            if raw.frames.isEmpty,
+               clock().timeIntervalSince(createdAt) < Self.shortSessionLimit {
+                try? fileManager.removeItem(at: url)
+                continue
+            }
             let breadcrumbs = Self.breadcrumbs(in: directory)
             // 崩溃时刻优先信现场里写的那行（处理器当场记的）；现场文件是启动时
             // 预建的，创建时间其实是**启动**时间——拿它当崩溃时刻能差出半小时（#181）。

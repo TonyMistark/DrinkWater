@@ -8,18 +8,20 @@ cd "$(dirname "$0")"
 OUT_DIR="${1:-dist}"
 APP_NAME="DrinkWater"
 DISPLAY_NAME="喝水提醒"
-BUNDLE_ID="cn.ice.drinkwater"
-VERSION="${DW_VERSION:-0.3.1}"
+BUNDLE_ID="cn.ice.drinkwater.app"
+VERSION="${DW_VERSION:-0.3.2}"
+
+# 所有中间产物都放临时目录，结束（含失败）时整目录清掉：
+# 输出目录里只留最终 dmg。
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/drinkwater-build.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
 
 echo "── 1/4 release 编译…"
 swift build -c release --disable-sandbox --product "$APP_NAME"
 BIN=".build/release/$APP_NAME"
 
-echo "── 2/4 组装 $APP_NAME.app…"
-APP="$OUT_DIR/$APP_NAME.app"
-mkdir -p "$OUT_DIR"
-: > "$OUT_DIR/.metadata_never_index"
-rm -rf "$APP"
+echo "── 2/4 组装 $APP_NAME.app（临时目录）…"
+APP="$WORK/$APP_NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$APP_NAME"
 
@@ -42,7 +44,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key>      <string>$APP_NAME</string>
     <key>LSMinimumSystemVersion</key>  <string>13.0</string>
     <key>LSApplicationCategoryType</key> <string>public.app-category.healthcare-fitness</string>
-    <key>LSUIElement</key>             <true/>
+    <!-- Dock 入口常驻：顶栏项异常时也能从 Dock 打开面板 -->
+    <key>LSUIElement</key>             <false/>
+    <!-- 单实例交给 App 自己判断（见 SingleInstance）。不能用
+         LSMultipleInstancesProhibited：同 bundle id 的旧实例还活着时，
+         系统会拦住新进程、把点击转给旧实例，用户只看到「闪一下」。
+         下面这个键标记本构建支持 show-panel 交接，旧版没有。 -->
+    <key>DWHandoffListener</key>       <string>2</string>
     <key>NSHighResolutionCapable</key> <true/>
     <key>NSSupportsAutomaticTermination</key> <false/>
     <key>NSSupportsSuddenTermination</key>   <false/>
@@ -72,16 +80,27 @@ else
     echo "   ad-hoc 签名"
 fi
 
-# 注册到 LaunchServices，系统通知才能正确显示应用名
-LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-[[ -x "$LSREGISTER" ]] && "$LSREGISTER" -f "$APP" || true
+# 注册到 LaunchServices 的步骤已去掉：app 只存在于临时目录，
+# 装上之后系统会在首次启动时按真实路径注册。
 
-echo "── 4/4 校验…"
+echo "── 4/4 校验并生成 dmg…"
 codesign --verify --verbose "$APP" 2>&1 | tail -1
 
 DMG="$OUT_DIR/drinkwater-$VERSION.dmg"
+mkdir -p "$OUT_DIR"
+# 输出目录只放 dmg：清掉旧脚本留下的 .app、索引标记和 Finder 杂项。
+rm -rf "$OUT_DIR/$APP_NAME.app" "$OUT_DIR/.metadata_never_index" "$OUT_DIR/.DS_Store"
 rm -f "$DMG"
-hdiutil create -volname "$DISPLAY_NAME $VERSION" -srcfolder "$APP" -ov -format UDZO "$DMG" >/dev/null
+
+# 标准拖拽安装布局：左边 DrinkWater.app，右边指向 /Applications 的符号链接。
+# 窗口尺寸、图标位置、图标大小来自 Assets/DmgLayout.DS_Store——
+# 它只按文件名记录（DrinkWater.app / Applications），换版本不用重新生成。
+STAGE="$WORK/dmg"
+mkdir -p "$STAGE"
+ditto "$APP" "$STAGE/$APP_NAME.app"
+ln -s /Applications "$STAGE/Applications"
+cp Assets/DmgLayout.DS_Store "$STAGE/.DS_Store"
+
+hdiutil create -volname "$DISPLAY_NAME $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 echo ""
-echo "✓ 完成：$APP（版本 $VERSION）"
-echo "  DMG：$DMG"
+echo "✓ 完成：${DMG}（版本 ${VERSION}）"

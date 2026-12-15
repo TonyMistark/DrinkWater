@@ -80,6 +80,8 @@ final class ReminderPresenter {
 
     func showPanel(title: String, body: String, progress: String) {
         closeOverlay()
+        // 先收掉上一张卡片，再立新的：中途不留两个窗口
+        closePanel()
 
         let width: CGFloat = 400
         let height: CGFloat = 268
@@ -102,7 +104,6 @@ final class ReminderPresenter {
         // 不抢焦点，避免打断正在打字的用户
         window.orderFrontRegardless()
 
-        panel?.orderOut(nil)
         panel = window
         scheduleAutoClose(60)
     }
@@ -111,6 +112,8 @@ final class ReminderPresenter {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
 
         closeOverlay()
+        // 浮层盖全屏时留着卡片，就是两个提醒窗口摞在一起
+        closePanel()
         let window = KeyableWindow(contentRect: screen.frame,
                                    styleMask: [.borderless],
                                    backing: .buffered,
@@ -134,12 +137,16 @@ final class ReminderPresenter {
     func dismissAll() {
         autoCloseTimer?.invalidate()
         autoCloseTimer = nil
-        panel?.orderOut(nil)
-        panel = nil
+        closePanel()
         closeOverlay()
     }
 
     // MARK: - 私有
+
+    private func closePanel() {
+        panel?.orderOut(nil)
+        panel = nil
+    }
 
     private func closeOverlay() {
         overlay?.orderOut(nil)
