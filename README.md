@@ -1,6 +1,7 @@
 # DrinkWater（喝水提醒）
 
 [![CI](https://github.com/TonyMistark/DrinkWater/actions/workflows/ci.yml/badge.svg)](https://github.com/TonyMistark/DrinkWater/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-92_brightgreen)](https://github.com/TonyMistark/DrinkWater/actions/workflows/ci.yml)
 
 <p align="center">
   <img src="Assets/AppIcon-1024.png" width="120" alt="DrinkWater 图标">
@@ -277,6 +278,7 @@ CI 目前只做编译与测试，不产出 dmg，也不做签名或发布。
 - 构建产物的版本号来自 `make-app.sh` 的 `DW_VERSION`，运行时从 `Info.plist` 的 `CFBundleShortVersionString` 读取；更新检查也以它作为当前版本。
 - 更新检查读取 GitHub 最新 Release，比较语义化版本；预发布版低于同号正式版，tag 无法解析时不会误报「有新版」。
 - 现有发布约定：打 `vX.Y.Z` 标签，Release 附件包含 `drinkwater-X.Y.Z.dmg`。具体版本与实际交付以 git tag、GitHub Releases 和 [PRD.md](PRD.md) 为准。
+- bundle id 固定为 `cn.ice.drinkwater.app`（见 `make-app.sh`）。别改回 `cn.ice.drinkwater`：macOS 26 会按 bundle id 记住「这个应用的菜单栏项不显示」这类状态，存于受保护的 Control Center 容器，清不掉，只能换身份。
 
 ## 路线图
 
