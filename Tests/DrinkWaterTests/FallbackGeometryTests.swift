@@ -36,4 +36,21 @@ final class FallbackGeometryTests: XCTestCase {
                                          screenMaxX: 1470)
         XCTAssertEqual(x, 907 - 78 - 6, accuracy: 0.5)
     }
+
+    func testMirrorsEveryScreenWithMenuBar() {
+        // 三块屏都有系统图标：每块屏都要放一个镜像，跟别家菜单栏应用一样。
+        let targets = FallbackGeometry.mirrorTargets(eligible: [1, 2, 3], main: 1)
+        XCTAssertEqual(targets, [1, 2, 3])
+    }
+
+    func testFallsBackToMainScreen() {
+        // 一个都读不到（没权限 / SystemUIServer 正忙）：至少主屏要放。
+        let targets = FallbackGeometry.mirrorTargets(eligible: [], main: 7)
+        XCTAssertEqual(targets, [7])
+    }
+
+    func testNoTargetsWithoutScreens() {
+        let targets = FallbackGeometry.mirrorTargets(eligible: [], main: nil)
+        XCTAssertTrue(targets.isEmpty)
+    }
 }
