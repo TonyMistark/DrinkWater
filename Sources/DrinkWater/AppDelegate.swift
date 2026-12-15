@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private lazy var notifier = Notifier(store: store)
 
     private var statusItem: NSStatusItem?
+    /// 系统不接管顶栏项时，自绘在菜单栏里顶替它的窗口。
+    private let menuBarFallback = MenuBarFallback()
     private var popover: NSPopover!
     /// 菜单栏收起时，面板改挂在屏幕角上的隐形锚点窗口下面。
     private var panelAnchor: NSWindow?
@@ -46,6 +48,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             self.rebuildStatusItem()
             self.refreshMenuBarHosting()
         }
+        // 顶栏项被系统搁在旧式占位条里时，改用自绘窗口顶替（原因见 MenuBarFallback）。
+        menuBarFallback.onClick = { [weak self] in self?.togglePopover() }
+        menuBarFallback.onRightClick = { [weak self] view in self?.showContextMenu(anchoredTo: view) }
         // 启动时序是「项注册了但没有窗口」的常见成因：1.5 秒后强制体检一次，
         // 没挂上就立刻重建，不用等两轮定时器。
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -158,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             self?.healStatusItem(force: true)
+            self?.menuBarFallback.reposition()
         }
     }
 
@@ -251,7 +257,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             visibleFrame: screen.visibleFrame
         )
         noteHosting(hosted, window: window, screen: screen)
-        MenuBarHealth.shared.setUnavailable(hosted == false)
+        // 没被系统收进菜单栏：图标此刻压在时钟下面，改用自绘窗口顶上，
+        // 让用户看得见、点得到。收编正常时把自绘窗口撤掉，回到系统那一套。
+        let button = statusItem?.button
+        menuBarFallback.setShown(hosted == false, icon: button?.image, title: button?.title ?? "")
+        MenuBarHealth.shared.setUnavailable(hosted == false && !menuBarFallback.isShown)
     }
 
     /// 只在**状态翻转**时写日志：体检两秒一次，逐次写真会把日志刷成几 MB。
@@ -387,7 +397,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         healStatusItem(force: true)
         guard let popover else { return }
         if !popover.isShown {
-            if let button = screenAnchoredStatusButton {
+            if let view = menuBarFallback.anchorView {
+                popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+            } else if let button = screenAnchoredStatusButton {
                 popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             } else {
                 // 菜单栏收起来了、顶栏项被挤到屏幕外：挂在看不见的按钮上
@@ -449,6 +461,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     func menuDidClose(_ menu: NSMenu) {
         isStatusMenuOpen = false
         if statusItem?.menu === menu { statusItem?.menu = nil }
+    }
+
+    /// 自绘顶栏窗口上的右键菜单：直接贴着那块窗口弹出来。
+    private func showContextMenu(anchoredTo view: NSView) {
+        let menu = makeContextMenu()
+        menu.delegate = self
+        isStatusMenuOpen = true
+        menu.popUp(positioning: nil,
+                   at: NSPoint(x: 0, y: view.bounds.minY - 4),
+                   in: view)
     }
 
     private func makeContextMenu() -> NSMenu {
@@ -564,6 +586,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         if button.title != title {
             button.title = title
         }
+        // 自绘窗口和顶栏项同步：文字每秒都在变，两处必须一致。
+        menuBarFallback.refresh(icon: button.image, title: title)
     }
 }
 
