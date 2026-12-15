@@ -8,6 +8,8 @@ struct ContentView: View {
     @EnvironmentObject private var notifier: Notifier
     @EnvironmentObject private var services: AppServices
     @EnvironmentObject private var focus: FocusMonitor
+    /// 顶栏项有没有被系统收进菜单栏；没收编时面板顶部给一条提示。
+    @ObservedObject private var menuBarHealth = MenuBarHealth.shared
 
     @State private var tab: Tab = .today
     @State private var summaryText = ""
@@ -41,6 +43,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if menuBarHealth.isUnavailable { menuBarBanner }
             Picker("", selection: $tab) {
                 ForEach(Tab.allCases) { item in
                     Text(item.title).tag(item)
@@ -115,6 +118,45 @@ struct ContentView: View {
         .padding(.horizontal, 16)
         .padding(.top, 14)
         .padding(.bottom, 10)
+    }
+
+    // MARK: - 顶栏被藏起来的提示
+
+    /// 系统没把图标收进菜单栏时，这里说清楚「不是你的数据坏了、也不用重装」，
+    /// 并给两条出路：去系统设置打开开关、或者立刻重试一次。
+    private var menuBarBanner: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(.orange)
+                .padding(.top, 2)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(t("The system is hiding the menu bar icon."))
+                    .font(.system(size: 11, weight: .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(t("Reminders still work. Turn DrinkWater on under System Settings › Menu Bar › Allow in the Menu Bar."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 4)
+
+            VStack(alignment: .trailing, spacing: 6) {
+                Button(t("Open Settings")) { menuBarHealth.openMenuBarSettings() }
+                    .buttonStyle(.link)
+                    .font(.system(size: 10))
+                Button(t("Retry")) { menuBarHealth.retry() }
+                    .buttonStyle(.link)
+                    .font(.system(size: 10))
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Color.orange.opacity(0.12))
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     // MARK: - 彻底退出
