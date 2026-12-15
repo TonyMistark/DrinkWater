@@ -36,6 +36,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         setUpPopover()
         setUpStatusItem()
         startStatusWatchdog()
+        // 面板顶部那个提示的重试按钮：清掉失败计数、立刻重建，再判一次。
+        MenuBarHealth.shared.retryAction = { [weak self] in
+            guard let self else { return }
+            self.statusRebuildBackoff = 4
+            self.statusRecovery = StatusItemRecovery(missesBeforeRebuild: 2)
+            self.rebuildStatusItem()
+            self.refreshMenuBarHosting()
+        }
         // 启动时序是「项注册了但没有窗口」的常见成因：1.5 秒后强制体检一次，
         // 没挂上就立刻重建，不用等两轮定时器。
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -221,6 +229,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             + " img=\(button?.image.map { "\($0.size)" } ?? "nil") title=\(button?.title ?? "nil")"
             + " screens=\(NSScreen.screens.count)"
         )
+        refreshMenuBarHosting()
+    }
+
+    /// 判一次「系统有没有真的把图标收进菜单栏」，结果交给面板顶部的提示。
+    ///
+    /// 没收编时窗口高度是 22 点占位值（正常等于菜单栏厚度 30/33），
+    /// 这种情况重建没用，只能让用户去系统设置里把开关打开。
+    private func refreshMenuBarHosting() {
+        guard let window = statusItem?.button?.window,
+              let screen = window.screen ?? NSScreen.main
+        else {
+            MenuBarHealth.shared.setUnavailable(false)
+            return
+        }
+        let hosted = StatusItemHosting.isHosted(
+            itemFrame: window.frame,
+            screenFrame: screen.frame,
+            visibleFrame: screen.visibleFrame
+        )
+        if hosted == false {
+            let thickness = StatusItemHosting.menuBarThickness(
+                screenFrame: screen.frame, visibleFrame: screen.visibleFrame
+            )
+            StatusItemLog.write(
+                "not hosted itemH=\(window.frame.height) barH=\(thickness)"
+                + " win=\(window.frame) screen=\(screen.frame)"
+            )
+        }
+        MenuBarHealth.shared.setUnavailable(hosted == false)
     }
 
     /// 「图标 + 文字」还是「仅文字」：仅文字最窄，菜单栏挤满系统图标时
@@ -250,6 +287,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     @objc private func statusWatchdogTick() {
         healStatusItem()
+        // 体检顺带判一次收编状态：用户去系统设置把开关打开后，
+        // 面板里的提示会在两秒内自己消失。
+        refreshMenuBarHosting()
     }
 
     private func healStatusItem(force: Bool = false) {

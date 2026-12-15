@@ -46,8 +46,12 @@ enum StatusItemLog {
 
 // MARK: - 顶栏健康状态
 
-/// 给面板用的顶栏状态：重建多次仍挂不上时置为 true，
+/// 给面板用的顶栏状态：图标**没被系统收进菜单栏**时置为 true，
 /// 面板顶部会提示去系统设置打开「允许在菜单栏中显示」，并给重试按钮。
+///
+/// 这种情况重建一百次也没用：系统给的是一个 22 点高的占位窗口，位置常常压在
+/// 时钟下面，`item.isVisible` 照样是 true。能做的只有把话说清楚，让用户知道
+/// 不是喝水记录坏了、也不用重装。
 @MainActor
 final class MenuBarHealth: ObservableObject {
     static let shared = MenuBarHealth()
@@ -73,6 +77,30 @@ final class MenuBarHealth: ObservableObject {
         StatusItemLog.write("user opened Control Center settings")
         let url = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")
         if let url { NSWorkspace.shared.open(url) }
+    }
+}
+
+// MARK: - 顶栏项是否真的被收编
+
+/// 系统到底有没有把这一项收进菜单栏——只能靠几何判断，没有公开 API。
+///
+/// 被收编时，项的窗口高度等于菜单栏厚度（内部屏 33、超宽屏 30）；
+/// 没被收编时拿到的是 22 点高的占位窗口，位置还常常压在时钟下面，
+/// 而 `item.isVisible` 依然是 true、图标位图也有像素，所以只能比高度。
+///
+/// 菜单栏自动隐藏时厚度会塌到 0，那时判不了——返回 nil，别吓人。
+enum StatusItemHosting {
+    /// 菜单栏厚度 = 屏幕顶到底部可见区顶的差（可见区已经扣掉菜单栏）。
+    static func menuBarThickness(screenFrame: CGRect, visibleFrame: CGRect) -> CGFloat {
+        max(0, screenFrame.maxY - visibleFrame.maxY)
+    }
+
+    /// 判不了时返回 nil；判得了就明确给 true / false。
+    static func isHosted(itemFrame: CGRect, screenFrame: CGRect, visibleFrame: CGRect) -> Bool? {
+        let thickness = menuBarThickness(screenFrame: screenFrame, visibleFrame: visibleFrame)
+        guard thickness >= 20, itemFrame.height > 0 else { return nil }
+        // 菜单栏厚度本身会随分辨率/缩放取整，留 2 点余量。
+        return itemFrame.height >= thickness - 2
     }
 }
 
