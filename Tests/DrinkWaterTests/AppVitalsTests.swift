@@ -144,10 +144,30 @@ struct CrashStoreHarvestTests {
         let inflight = directory.appendingPathComponent(".inflight-999998-1760000000.raw")
         try "WTMDCRASH 1\n".write(to: inflight, atomically: true, encoding: .utf8)
 
-        let store = CrashStore(directory: directory, hidesDevelopmentReports: false)
+        // 时钟拨到门槛之后：只有活够久的那一轮才值得报。
+        let store = CrashStore(
+            directory: directory,
+            clock: { Date().addingTimeInterval(CrashStore.shortSessionLimit + 60) },
+            hidesDevelopmentReports: false
+        )
         store.harvest(isLiveOwner: { _ in false })
 
         #expect(store.reports.first?.kind == .terminated)
+    }
+
+    @Test("刚启动就被结束的一轮：不留报告，免得连着几轮连开几屏")
+    func shortSessionLeavesNoReport() throws {
+        let directory = try tempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let inflight = directory.appendingPathComponent(".inflight-999997-1760000001.raw")
+        try "WTMDCRASH 1\n".write(to: inflight, atomically: true, encoding: .utf8)
+
+        let store = CrashStore(directory: directory, hidesDevelopmentReports: false)
+        store.harvest(isLiveOwner: { _ in false })
+
+        #expect(store.reports.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: inflight.path), "噪音现场也要清掉")
     }
 
     @Test("另一个实例正在写的现场不算遗物——不能报成崩溃")

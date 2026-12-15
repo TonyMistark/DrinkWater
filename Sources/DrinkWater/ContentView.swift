@@ -17,6 +17,8 @@ struct ContentView: View {
     @State private var soundImportFailed = false
     @State private var trendDays = 7
     @State private var exportFailed = false
+    /// 正在编辑的那条记录；非 nil 时弹出编辑面板。
+    @State private var editingRecord: DrinkRecord?
 
     enum Tab: String, CaseIterable, Identifiable {
         case today
@@ -62,6 +64,9 @@ struct ContentView: View {
                 }
                 .padding(16)
             }
+
+            Divider()
+            quitFooter
         }
         .frame(width: 380, height: 600)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -71,6 +76,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showSummary) {
             SummarySheet(text: summaryText)
+        }
+        .sheet(item: $editingRecord) { record in
+            RecordEditSheet(record: record)
         }
     }
 
@@ -103,20 +111,28 @@ struct ContentView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help(t("Settings"))
-
-            Button {
-                NSApp.terminate(nil)
-            } label: {
-                Image(systemName: "power")
-                    .font(.system(size: 12, weight: .medium))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help(t("Quit"))
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
         .padding(.bottom, 10)
+    }
+
+    // MARK: - 彻底退出
+
+    /// 面板底部固定的退出入口：终止进程、提醒一并停止，
+    /// 不是关窗口，也不会缩到后台继续提醒。
+    private var quitFooter: some View {
+        Button {
+            NSApp.terminate(nil)
+        } label: {
+            Label(t("Quit Completely"), systemImage: "power")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .help(t("Quit completely: stop all reminders and close DrinkWater."))
     }
 
     // MARK: - 今日
@@ -186,6 +202,14 @@ struct ContentView: View {
                 Stepper("", value: drinkAmountStepper, in: 1...5000, step: 50)
                     .labelsHidden()
                 Spacer()
+            }
+
+            // 输错了要说清楚：留空只是还没填，不算错。
+            if drinkAmountInvalid {
+                Text(t("Enter an amount between 1 and 5000 ml."))
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             Button {
@@ -450,6 +474,15 @@ struct ContentView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button {
+                                editingRecord = record
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .help(t("Edit record"))
+                            Button {
                                 store.deleteRecord(record.id)
                             } label: {
                                 Image(systemName: "trash")
@@ -546,10 +579,10 @@ struct ContentView: View {
     private var reminderTab: some View {
         VStack(spacing: 12) {
             SettingsCard(title: t("Reminder rhythm")) {
-                stepperRow(title: t("Interval"), value: t("{} min", store.settings.intervalMinutes)) {
-                    Stepper("", value: $store.settings.intervalMinutes, in: 5...180, step: 5)
-                        .labelsHidden()
-                }
+                NumberSettingRow(title: t("Interval"),
+                                 unit: "min",
+                                 setting: .intervalMinutes,
+                                 value: $store.settings.intervalMinutes)
 
                 Divider()
 
@@ -636,21 +669,21 @@ struct ContentView: View {
             }
 
             SettingsCard(title: t("Water intake")) {
-                stepperRow(title: t("Daily goal"), value: t("{} ml", store.settings.dailyGoalML)) {
-                    Stepper("", value: $store.settings.dailyGoalML, in: 500...5000, step: 100)
-                        .labelsHidden()
-                }
+                NumberSettingRow(title: t("Daily goal"),
+                                 unit: "ml",
+                                 setting: .dailyGoalML,
+                                 value: $store.settings.dailyGoalML)
                 Divider()
-                stepperRow(title: t("Cup size"), value: t("{} ml", store.settings.cupML)) {
-                    Stepper("", value: $store.settings.cupML, in: 100...600, step: 50)
-                        .labelsHidden()
-                }
+                NumberSettingRow(title: t("Cup size"),
+                                 unit: "ml",
+                                 setting: .cupML,
+                                 value: $store.settings.cupML)
                 Divider()
-                stepperRow(title: t("Body weight"),
-                           value: store.settings.weightKG > 0 ? t("{} kg", store.settings.weightKG) : t("Not set")) {
-                    Stepper("", value: $store.settings.weightKG, in: 0...200, step: 1)
-                        .labelsHidden()
-                }
+                NumberSettingRow(title: t("Body weight"),
+                                 unit: "kg",
+                                 setting: .weightKG,
+                                 placeholder: t("Not set"),
+                                 value: $store.settings.weightKG)
 
                 if let advice = goalAdvice {
                     VStack(alignment: .leading, spacing: 3) {
@@ -937,17 +970,6 @@ struct ContentView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func stepperRow<Control: View>(title: String,
-                                           value: String,
-                                           @ViewBuilder control: () -> Control) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value).foregroundStyle(.secondary).font(.callout.monospacedDigit())
-            control()
-        }
-    }
-
     private func fieldRow(title: String, placeholder: String, text: Binding<String>) -> some View {
         HStack(spacing: 8) {
             Text(title)
@@ -962,8 +984,13 @@ struct ContentView: View {
 
     /// 输入框里合法（1–5000）的水量；留空或非数字时为 nil。
     private var drinkAmount: Int? {
-        guard let value = Int(drinkAmountText.trimmed), value > 0 else { return nil }
-        return min(5000, value)
+        guard let value = Int(drinkAmountText.trimmed), (1...5000).contains(value) else { return nil }
+        return value
+    }
+
+    /// 输入了东西但不合法。留空只是还没填，不摆红字。
+    private var drinkAmountInvalid: Bool {
+        !drinkAmountText.trimmed.isEmpty && drinkAmount == nil
     }
 
     /// 步进器也改同一个输入框，两处始终一致。
@@ -1124,6 +1151,102 @@ struct SummarySheet: View {
         }
         .padding(18)
         .frame(width: 340, height: 300)
+    }
+}
+
+// MARK: - 编辑饮水记录
+
+/// 改一条已有记录的时间与水量。取消、关闭窗口都不碰原记录；
+/// 只有合法水量下点「保存」才会写回 Store。
+struct RecordEditSheet: View {
+    let record: DrinkRecord
+    @EnvironmentObject private var store: Store
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var date: Date
+    @State private var amountText: String
+
+    init(record: DrinkRecord) {
+        self.record = record
+        _date = State(initialValue: record.date)
+        _amountText = State(initialValue: String(record.ml))
+    }
+
+    private var amount: Int? {
+        RecordEdit.amount(from: amountText)
+    }
+
+    private var amountStepper: Binding<Int> {
+        Binding(
+            get: { amount ?? record.ml },
+            set: { amountText = String($0) }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(t("Edit record"))
+                    .font(.headline)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .keyboardShortcut(.cancelAction)
+            }
+
+            HStack {
+                Text(t("Date and time"))
+                Spacer()
+                DatePicker("", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                    .labelsHidden()
+                    .datePickerStyle(.field)
+            }
+
+            HStack(spacing: 8) {
+                Text(t("Amount"))
+                TextField("", text: $amountText)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 70)
+                Text("ml")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Stepper("", value: amountStepper, in: RecordEdit.allowedML, step: 50)
+                    .labelsHidden()
+                Spacer()
+            }
+
+            if amount == nil {
+                Text(t("Enter an amount between 1 and 5000 ml."))
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack {
+                Button(t("Cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(t("Save")) { save() }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.blue)
+                    .disabled(amount == nil)
+            }
+        }
+        .padding(18)
+        .frame(width: 340)
+    }
+
+    private func save() {
+        guard let amount, store.updateRecord(record.id, date: date, ml: amount) else { return }
+        dismiss()
     }
 }
 

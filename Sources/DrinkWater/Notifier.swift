@@ -2,6 +2,26 @@ import AppKit
 import AVFoundation
 import UserNotifications
 
+// MARK: - 窗口类通道
+
+/// 一次提醒最多出一个窗口。全屏浮层已经盖住整块屏幕，再叠一张置顶卡片，
+/// 用户看到的就是两个框压在一起。
+enum ReminderWindowChannel: Equatable {
+    case none
+    case panel
+    case overlay
+}
+
+extension AppSettings {
+    /// 窗口类通道的选择规则：浮层 > 卡片 > 通知被拒时的降级卡片。
+    func reminderWindowChannel(systemNotificationDenied: Bool) -> ReminderWindowChannel {
+        if fullscreenOverlay { return .overlay }
+        if reminderPanel { return .panel }
+        // 系统通知被拒、又没开窗口通道：降级成置顶卡片，提醒不丢
+        return systemNotificationDenied ? .panel : .none
+    }
+}
+
 final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let soundNames = [
         "Glass", "Ping", "Purr", "Submarine", "Tink", "Pop",
@@ -84,15 +104,15 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
                          store.todayCups,
                          store.cupsGoal)
 
-        let panelOnlyFallback = store.systemNotificationDenied && !settings.reminderPanel && !settings.fullscreenOverlay
-
         if settings.systemBanner {
             post(title: title, body: "\(body) · \(progress)")
         }
-        if settings.reminderPanel || panelOnlyFallback {
+        switch settings.reminderWindowChannel(systemNotificationDenied: store.systemNotificationDenied) {
+        case .none:
+            break
+        case .panel:
             presenter.showPanel(title: title, body: body, progress: progress)
-        }
-        if settings.fullscreenOverlay {
+        case .overlay:
             presenter.showOverlay(title: title, body: body, progress: progress)
         }
         if settings.soundEnabled {
@@ -188,8 +208,11 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
         guard let button = statusButton else { return }
         pulseTimer?.invalidate()
 
-        let filled = BrandIcon.statusBar(filled: true)
-        let outline = BrandIcon.statusBar()
+        // 仅文字模式下不闪图标，提醒仍走通知与声音。
+        guard StatusDisplayMode.current == .iconAndText else { return }
+
+        let filled = StatusBarIcon.brand(filled: true)
+        let outline = StatusBarIcon.brand(filled: false)
 
         var count = 0
         pulseTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self, weak button] timer in
@@ -201,7 +224,7 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
             button.image = (count % 2 == 0) ? filled : outline
             if count >= 16 {
                 timer.invalidate()
-                button.image = outline
+                button.image = StatusBarIcon.symbol(filled: false)
                 self?.pulseTimer = nil
             }
         }
