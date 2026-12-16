@@ -42,6 +42,23 @@ struct UpdateMirrorTests {
     }
 }
 
+@Suite("发布源配置")
+struct UpdateSourceConfigurationTests {
+    @Test("默认两条源：Gitee 在前，GitHub 在后")
+    func listsBothSources() {
+        let sources = UpdateChecker.Configuration.default.sources
+        #expect(sources.map(\.name) == ["Gitee", "GitHub"])
+        #expect(sources[0].endpoint.absoluteString == "https://gitee.com/api/v5/repos/Micestark/drink-water/releases/latest")
+        #expect(sources[1].endpoint.absoluteString == "https://api.github.com/repos/TonyMistark/DrinkWater/releases/latest")
+    }
+
+    @Test("Gitee 的 release 页地址靠模板拼——它的 JSON 不带 html_url")
+    func giteePageTemplate() {
+        let gitee = UpdateChecker.Configuration.default.sources[0]
+        #expect(gitee.page(forTag: "v0.3.8")?.absoluteString == "https://gitee.com/Micestark/drink-water/releases/tag/v0.3.8")
+    }
+}
+
 // MARK: - 真机验证（要联网，默认跳过）
 
 /// `DW_NETWORK_TESTS=1 swift test --filter 真机` 才跑：拿 GitHub 上的最新
