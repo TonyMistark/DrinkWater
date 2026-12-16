@@ -67,6 +67,7 @@ enum TranslationsZh {
         "Drank": "已喝",
         "Drink Water Reminder": "喝水提醒",
         "Drink {} ml": "喝一杯 {} ml",
+        "Logged {} ml": "已记录 {} ml",
         "DrinkWater": "DrinkWater",
         "DrinkWater crashed": "DrinkWater 上次崩溃了",
         "DrinkWater did not shut down normally": "DrinkWater 上次没有正常退出",
