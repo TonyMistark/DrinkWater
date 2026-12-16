@@ -9,7 +9,7 @@ OUT_DIR="${1:-dist}"
 APP_NAME="DrinkWater"
 DISPLAY_NAME="喝水提醒"
 BUNDLE_ID="cn.ice.drinkwater.app"
-VERSION="${DW_VERSION:-0.3.6}"
+VERSION="${DW_VERSION:-0.3.7}"
 
 # 所有中间产物都放临时目录，结束（含失败）时整目录清掉：
 # 输出目录里只留最终 dmg。
