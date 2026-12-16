@@ -40,12 +40,15 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
     weak var statusButton: NSStatusBarButton?
 
     var onDrink: (() -> Void)?
+    /// 提醒卡片上点了具体档位：带上 ml，直接记这一笔。
+    var onDrinkAmount: ((Int) -> Void)?
     var onSnooze: (() -> Void)?
 
     init(store: Store) {
         self.store = store
         super.init()
         presenter.onDrink = { [weak self] in self?.onDrink?() }
+        presenter.onDrinkAmount = { [weak self] ml in self?.onDrinkAmount?(ml) }
         presenter.onSnooze = { [weak self] in self?.onSnooze?() }
     }
 

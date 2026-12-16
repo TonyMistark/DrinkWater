@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             .store(in: &cancellables)
 
         notifier.onDrink = { [weak self] in self?.handleDrink() }
+        notifier.onDrinkAmount = { [weak self] ml in self?.handleDrink(ml: ml) }
         notifier.onSnooze = { [weak self] in self?.handleSnooze() }
 
         let workspace = NSWorkspace.shared.notificationCenter
@@ -553,8 +554,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
 
     // MARK: - 行为
 
-    private func handleDrink() {
-        store.drink()
+    /// `ml` 为空时按设置里的一杯算；提醒卡片上点档位时带具体量。
+    private func handleDrink(ml: Int? = nil) {
+        store.drink(ml: ml.map(QuickAmounts.clamped))
         scheduler.afterActivity()
         notifier.dismissWindows()
         updateStatusTitle()

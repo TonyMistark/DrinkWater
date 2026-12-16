@@ -232,6 +232,9 @@ struct ContentView: View {
 
     private var actionButtons: some View {
         VStack(spacing: 8) {
+            // 常见的一口 / 半杯 / 一杯直接点，输入框只留给非整档的量
+            QuickAmountChips { drink($0) }
+
             HStack(spacing: 8) {
                 Text(t("Amount"))
                 TextField("", text: $drinkAmountText)
@@ -1094,7 +1097,7 @@ struct ContentView: View {
     // MARK: - 行为
 
     private func drink(_ ml: Int) {
-        let amount = min(5000, max(1, ml))
+        let amount = QuickAmounts.clamped(ml)
         store.drink(ml: amount)
         scheduler.afterActivity()
         notifier.dismissWindows()

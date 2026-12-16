@@ -15,6 +15,7 @@ struct ReminderCard: View {
     let progressText: String
     var fullScreen: Bool = false
     let onDrink: () -> Void
+    let onDrinkAmount: (Int) -> Void
     let onSnooze: () -> Void
 
     var body: some View {
@@ -46,6 +47,9 @@ struct ReminderCard: View {
                         .foregroundStyle(.tertiary)
                 }
 
+                // 手边杯子多少就点多少：点完记这一笔，提醒一并收掉
+                QuickAmountChips(large: fullScreen) { onDrinkAmount($0) }
+
                 HStack(spacing: 10) {
                     Button(t("Snooze 10 min")) { onSnooze() }
                         .buttonStyle(.bordered)
@@ -76,6 +80,7 @@ final class ReminderPresenter {
     private var autoCloseTimer: Timer?
 
     var onDrink: (() -> Void)?
+    var onDrinkAmount: ((Int) -> Void)?
     var onSnooze: (() -> Void)?
 
     func showPanel(title: String, body: String, progress: String) {
@@ -84,7 +89,8 @@ final class ReminderPresenter {
         closePanel()
 
         let width: CGFloat = 400
-        let height: CGFloat = 268
+        // 比只放两个按钮时高：中间多了一排常用量档位
+        let height: CGFloat = 306
         let window = KeyableWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                                    styleMask: [.borderless],
                                    backing: .buffered,
@@ -159,6 +165,7 @@ final class ReminderPresenter {
                      progressText: progress,
                      fullScreen: fullScreen,
                      onDrink: { [weak self] in self?.onDrink?() },
+                     onDrinkAmount: { [weak self] ml in self?.onDrinkAmount?(ml) },
                      onSnooze: { [weak self] in self?.onSnooze?() })
     }
 
