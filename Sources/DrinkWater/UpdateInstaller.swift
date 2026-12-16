@@ -143,12 +143,16 @@ final class UpdateInstaller: ObservableObject {
 
     /// 按顺序试每个源，第一个拿到的就是它。全都失败才把最后一个错误抛出去
     /// ——报错要报「最后一个」，那才是用户当下最可能撞到的那个。
-    private func downloadFirst(
+    ///
+    /// 队列 = 各源原样在前，镜像在后：另一个源（以后的 Gitee）比第三方
+    /// 代理可信，先试完它再借道镜像。留成 internal 是为了能单独跑真机验证
+    /// （只下不装，不碰 /Applications）。
+    func downloadFirst(
         _ assets: [UpdateAsset],
         progress: @MainActor @escaping (Double) -> Void
     ) async throws -> URL {
         var lastError: Error = URLError(.unknown)
-        for asset in assets {
+        for asset in UpdateMirror.queue(assets) {
             do {
                 return try await steps.download(asset.url, progress)
             } catch {
@@ -256,20 +260,20 @@ final class UpdateInstaller: ObservableObject {
 
     // MARK: - 下载
 
-    /// 下载带重试：一个 3.5 MB 的文件断在中途，重来一次往往就过去了；
-    /// 三次都不过才认输（失败自有换源兜底）。每次从头下，进度从头报。
+    /// 下载带重试：一个 2 MB 的文件断在中途，重来一次往往就过去了。
+    /// 只重一次——主源彻底不通时，多熬一轮 20 秒不如早点换镜像。
     nonisolated static func download(
         _ url: URL,
         progress: @MainActor @escaping (Double) -> Void
     ) async throws -> URL {
         var lastError: Error = URLError(.unknown)
-        for attempt in 0..<3 {
+        for attempt in 0..<2 {
             do {
                 return try await downloadOnce(url, progress: progress)
             } catch {
                 lastError = error
                 if Task.isCancelled { throw CancellationError() }
-                if attempt < 2 {
+                if attempt < 1 {
                     try? await Task.sleep(nanoseconds: 500_000_000)
                 }
             }
@@ -277,11 +281,25 @@ final class UpdateInstaller: ObservableObject {
         throw lastError
     }
 
+    /// 下载专用会话：卡住要自己认输。
+    ///
+    /// `URLSession.shared` 的一分钟够 GitHub 卡三次；这里 20 秒不来数据就判
+    /// 这一次失败，好让上层换镜像。资源上限给到 5 分钟，慢但能下完的链路
+    /// 不会被误杀。
+    nonisolated(unsafe) static let downloadSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 300
+        configuration.waitsForConnectivity = false
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }()
+
     nonisolated private static func downloadOnce(
         _ url: URL,
         progress: @MainActor @escaping (Double) -> Void
     ) async throws -> URL {
-        let (bytes, response) = try await URLSession.shared.bytes(from: url)
+        let (bytes, response) = try await downloadSession.bytes(from: url)
         let total = response.expectedContentLength
         let target = FileManager.default.temporaryDirectory
             .appendingPathComponent("drinkwater-update-\(UUID().uuidString).dmg")
