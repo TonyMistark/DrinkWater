@@ -16,6 +16,14 @@ struct ContentView: View {
     @State private var showSummary = false
     /// 本次饮水量：默认取设置里的每杯容量，可随时改。
     @State private var drinkAmountText = ""
+    /// 刚记完一笔的浮层回执；nil 表示当前没有。
+    @State private var drinkToast: DrinkToast?
+
+    /// 浮层回执的内容。换成 id 比对，是为了让连点时只有最新的那条在计时。
+    private struct DrinkToast: Identifiable, Equatable {
+        let id = UUID()
+        let ml: Int
+    }
     @State private var soundImportFailed = false
     @State private var trendDays = 7
     @State private var exportFailed = false
@@ -73,6 +81,7 @@ struct ContentView: View {
         }
         .frame(width: 380, height: 600)
         .background(Color(nsColor: .windowBackgroundColor))
+        .overlay(alignment: .top) { drinkToastLayer }
         .onAppear {
             notifier.refreshAuthorizationStatus()
             drinkAmountText = String(store.settings.cupML)
@@ -1094,11 +1103,40 @@ struct ContentView: View {
         return formatter.string(from: date)
     }
 
+    // MARK: - 记录回执
+
+    /// 刚记完一笔的那条浮层。点一下马上有回应，不用去盯进度圈里的小数字。
+    private var drinkToastLayer: some View {
+        Group {
+            if let toast = drinkToast {
+                DrinkToastBanner(ml: toast.ml)
+                    .padding(.top, 46)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: drinkToast)
+    }
+
+    /// 连点两下时以最后一笔为准：只按最新那条计时，前一条的定时器作废。
+    private func showDrinkToast(ml: Int) {
+        let toast = DrinkToast(ml: ml)
+        drinkToast = toast
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(DrinkFeedback.visibleSeconds))
+            guard drinkToast?.id == toast.id else { return }
+            withAnimation(.easeOut(duration: DrinkFeedback.fadeSeconds)) {
+                drinkToast = nil
+            }
+        }
+    }
+
     // MARK: - 行为
 
     private func drink(_ ml: Int) {
         let amount = QuickAmounts.clamped(ml)
         store.drink(ml: amount)
+        showDrinkToast(ml: amount)
         scheduler.afterActivity()
         notifier.dismissWindows()
     }

@@ -1,7 +1,7 @@
 # DrinkWater（喝水提醒）
 
 [![CI](https://github.com/TonyMistark/DrinkWater/actions/workflows/ci.yml/badge.svg)](https://github.com/TonyMistark/DrinkWater/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-121_brightgreen)](https://github.com/TonyMistark/DrinkWater/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-124_brightgreen)](https://github.com/TonyMistark/DrinkWater/actions/workflows/ci.yml)
 
 <p align="center">
   <img src="Assets/AppIcon-1024.png" width="120" alt="DrinkWater 图标">
