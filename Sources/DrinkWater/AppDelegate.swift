@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     private var lastStatusRebuildAt = Date.distantPast
     private var statusRebuildBackoff: TimeInterval = 4
     private var isStatusMenuOpen = false
+    /// 顶栏水滴当前灌到哪一格（0…1）。只在这一格变了才重画。
+    private var lastIconLevel: Double = -1
     /// 上一次判定的「是否被系统收编」，用来只在翻转时写日志。
     private var lastHostedState: Bool?
     /// ⌘Q 的兜底监听：菜单之外再拦一道，焦点在哪都能彻底退出。
@@ -288,7 +290,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         guard let button = statusItem?.button else { return }
         switch StatusDisplayMode.current {
         case .iconAndText:
-            button.image = StatusBarIcon.symbol(filled: false)
+            lastIconLevel = -1
+            button.image = StatusBarIcon.level(store.progress)
             button.imagePosition = .imageLeading
         case .textOnly:
             button.image = nil
@@ -586,8 +589,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
         if button.title != title {
             button.title = title
         }
+        updateStatusProgressIcon()
         // 自绘窗口和顶栏项同步：文字每秒都在变，两处必须一致。
         menuBarFallback.refresh(icon: button.image, title: title)
+    }
+
+    /// 水滴按今日进度灌水。进度量化到 1%，不到 1% 的差别不重画，
+    /// 免得每秒都生成一张新位图。
+    private func updateStatusProgressIcon() {
+        guard StatusDisplayMode.current == .iconAndText,
+              let button = statusItem?.button,
+              !notifier.isPulsingIcon
+        else { return }
+        let level = (store.progress * 100).rounded() / 100
+        guard level != lastIconLevel else { return }
+        lastIconLevel = level
+        button.image = StatusBarIcon.level(level)
     }
 }
 

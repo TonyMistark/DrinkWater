@@ -34,6 +34,9 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
     private let soundLibrary = SoundLibrary()
     private var pulseTimer: Timer?
 
+    /// 正在闪图标。顶栏按进度换图标要避开这段时间，闪完自己会恢复。
+    var isPulsingIcon: Bool { pulseTimer != nil }
+
     weak var statusButton: NSStatusBarButton?
 
     var onDrink: (() -> Void)?
@@ -224,7 +227,7 @@ final class Notifier: NSObject, ObservableObject, UNUserNotificationCenterDelega
             button.image = (count % 2 == 0) ? filled : outline
             if count >= 16 {
                 timer.invalidate()
-                button.image = StatusBarIcon.symbol(filled: false)
+                button.image = StatusBarIcon.level(self?.store.progress ?? 0)
                 self?.pulseTimer = nil
             }
         }
