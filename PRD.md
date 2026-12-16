@@ -463,6 +463,8 @@ DrinkWater 是一个常驻 macOS 菜单栏的轻量提醒工具，用可组合�
 
 1. `git push origin main --tags` → 2. `git push gitee main --tags` → 3. `./make-app.sh` → 4. `gh release create vX.Y.Z dist/drinkwater-X.Y.Z.dmg --latest` → 5. `./publish-gitee.sh X.Y.Z notes.md`（令牌自动从钥匙串取）
 
+`make-app.sh` 末尾会打印这一版在两个远端的发布状态；发完第 5 步再跑一次 `./check-releases.sh X.Y.Z`，两边都是 ✓ 才算发完。
+
 **v0.3.9 交付说明**
 
 原来的记一笔要先在输入框里敲数字，或者拖步进器：看到提醒、顺手喝了一口小杯，为几十毫升走这套流程太啰嗦。
@@ -483,3 +485,5 @@ DrinkWater 是一个常驻 macOS 菜单栏的轻量提醒工具，用可组合�
 **发版清单（两个远端）**
 
 1. `git push origin main --tags` → 2. `git push gitee main --tags` → 3. `./make-app.sh` → 4. `gh release create vX.Y.Z dist/drinkwater-X.Y.Z.dmg --latest` → 5. `./publish-gitee.sh X.Y.Z notes.md`（令牌自动从钥匙串取）
+
+`make-app.sh` 末尾会打印这一版在两个远端的发布状态；发完第 5 步再跑一次 `./check-releases.sh X.Y.Z`，两边都是 ✓ 才算发完。

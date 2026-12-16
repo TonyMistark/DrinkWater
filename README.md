@@ -153,6 +153,8 @@ DW_VERSION=<版本号> ./make-app.sh
 DW_SIGN_IDENTITY="Developer ID Application: ..." ./make-app.sh
 ```
 
+打完包会自动打印这一版在 GitHub / Gitee 上的发布状态（`./check-releases.sh <版本>` 可以随时单独跑）。发版是两条腿：GitHub 走 `gh release create`，Gitee 走 `./publish-gitee.sh <版本> notes.md`。只发一边不会报错，只会让那一半用户查更新时看不到新版本，所以这一步别省。
+
 脚本依次完成：
 
 1. `swift build -c release --disable-sandbox --product DrinkWater`；
@@ -221,6 +223,8 @@ CI 目前只做编译与测试，不产出 dmg，也不做签名或发布。
 .
 ├── Package.swift                 # SwiftPM 清单：macOS 13+，一个可执行目标 + 一个测试目标
 ├── make-app.sh                   # release 编译、临时组装 .app、签名、生成 dmg
+├── check-releases.sh             # 查这一版 GitHub / Gitee 各发了没有（make-app.sh 末尾会跑）
+├── publish-gitee.sh              # 把 dmg 发到 Gitee Release（Gitee 没有 CLI）
 ├── PRD.md                        # 产品需求、验收标准、路线图与待定问题
 ├── Sources/DrinkWater/
 │   ├── DrinkWaterMain.swift      # @main 入口，启动 NSApplication

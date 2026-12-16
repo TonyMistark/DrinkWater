@@ -104,3 +104,9 @@ cp Assets/DmgLayout.DS_Store "$STAGE/.DS_Store"
 hdiutil create -volname "$DISPLAY_NAME $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 echo ""
 echo "✓ 完成：${DMG}（版本 ${VERSION}）"
+echo ""
+
+# 发版要两条腿都走：GitHub 用 gh，Gitee 用 publish-gitee.sh。漏发一边不会报错，
+# 只会让那一半用户查更新时看不到新版本，所以打完包顺手把两边状态摆出来。
+# 这个检查永远返回 0，断网也不影响构建。
+./check-releases.sh "$VERSION" || true
