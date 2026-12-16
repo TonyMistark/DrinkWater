@@ -6,7 +6,8 @@ enum BrandIcon {
     /// - Parameters:
     ///   - size: 边长（pt）
     ///   - filled: 实心滴水，用于提醒时闪烁
-    static func statusBar(size: CGFloat = 17, filled: Bool = false) -> NSImage {
+    ///   - level: 水位，0 = 空（只剩描边），1 = 灌满；顶栏按今日进度传这个值
+    static func statusBar(size: CGFloat = 17, filled: Bool = false, level: Double = 0.3) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             let s = size
@@ -23,19 +24,22 @@ enum BrandIcon {
                 // 镂空水位线，实心状态下仍保留「水位」识别
                 context.saveGState()
                 context.setBlendMode(.destinationOut)
-                context.addPath(wavePath(cx: cx, cy: cy, r: r, width: s * 1.4))
+                context.addPath(wavePath(cx: cx, level: cy - r * 0.02, r: r, width: s * 1.4))
                 context.setLineWidth(max(1.1, s * 0.065))
                 context.setLineCap(.round)
                 context.strokePath()
                 context.restoreGState()
             } else {
-                context.saveGState()
-                context.addPath(drop)
-                context.clip()
-                context.addPath(waterBodyPath(cx: cx, cy: cy, r: r, width: s * 1.4))
-                context.setFillColor(ink)
-                context.fillPath()
-                context.restoreGState()
+                if level > 0 {
+                    context.saveGState()
+                    context.addPath(drop)
+                    context.clip()
+                    context.addPath(waterBodyPath(cx: cx, level: waterLevel(cy: cy, r: r, tipH: s * 0.575, level: level),
+                                                  r: r, width: s * 1.4))
+                    context.setFillColor(ink)
+                    context.fillPath()
+                    context.restoreGState()
+                }
 
                 context.addPath(drop)
                 context.setLineWidth(max(1.12, s * 0.072))
@@ -51,10 +55,15 @@ enum BrandIcon {
 
     // MARK: - 路径
 
-    private static func waterLevel(cy: CGFloat, r: CGFloat) -> CGFloat { cy - r * 0.02 }
+    /// 水位线：0 落在圆底，1 落在尖顶，中间线性。
+    static func waterLevel(cy: CGFloat, r: CGFloat, tipH: CGFloat, level: Double) -> CGFloat {
+        let bottom = cy - r
+        let top = cy + tipH
+        let clamped = min(max(level, 0), 1)
+        return bottom + CGFloat(clamped) * (top - bottom)
+    }
 
-    private static func wavePoints(cx: CGFloat, cy: CGFloat, r: CGFloat, width: CGFloat) -> [CGPoint] {
-        let level = waterLevel(cy: cy, r: r)
+    private static func wavePoints(cx: CGFloat, level: CGFloat, r: CGFloat, width: CGFloat) -> [CGPoint] {
         let startX = cx - width / 2
         var points: [CGPoint] = []
         var x = startX
@@ -66,21 +75,21 @@ enum BrandIcon {
         return points
     }
 
-    private static func wavePath(cx: CGFloat, cy: CGFloat, r: CGFloat, width: CGFloat) -> CGPath {
+    private static func wavePath(cx: CGFloat, level: CGFloat, r: CGFloat, width: CGFloat) -> CGPath {
         let path = CGMutablePath()
-        let points = wavePoints(cx: cx, cy: cy, r: r, width: width)
+        let points = wavePoints(cx: cx, level: level, r: r, width: width)
         path.move(to: points[0])
         for point in points.dropFirst() { path.addLine(to: point) }
         return path
     }
 
-    private static func waterBodyPath(cx: CGFloat, cy: CGFloat, r: CGFloat, width: CGFloat) -> CGPath {
+    private static func waterBodyPath(cx: CGFloat, level: CGFloat, r: CGFloat, width: CGFloat) -> CGPath {
         let path = CGMutablePath()
-        let points = wavePoints(cx: cx, cy: cy, r: r, width: width)
+        let points = wavePoints(cx: cx, level: level, r: r, width: width)
         path.move(to: points[0])
         for point in points.dropFirst() { path.addLine(to: point) }
-        path.addLine(to: CGPoint(x: cx + width / 2, y: cy - r * 2))
-        path.addLine(to: CGPoint(x: cx - width / 2, y: cy - r * 2))
+        path.addLine(to: CGPoint(x: cx + width / 2, y: level - r * 3))
+        path.addLine(to: CGPoint(x: cx - width / 2, y: level - r * 3))
         path.closeSubpath()
         return path
     }
