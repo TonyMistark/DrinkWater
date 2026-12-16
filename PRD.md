@@ -1,7 +1,7 @@
 # DrinkWater（喝水提醒）产品需求文档
 
 - 文档版本：v0.1（已确认）
-- 对应产品版本：v0.3.7（当前版本）
+- 对应产品版本：v0.3.8（当前版本）
 - 最后更新：2026-12-15
 - 文档状态：已确认
 
@@ -349,6 +349,7 @@ DrinkWater 是一个常驻 macOS 菜单栏的轻量提醒工具，用可组合�
 | v0.3.5（已完成） | 多屏各显示一份 | 自绘的顶栏项在每块有菜单栏的屏上都放一份，不再只跟着鼠标跑；点哪块屏上的都能开面板、弹菜单 |
 | v0.3.6（已完成） | 顶栏水滴按进度灌水 | 顶栏图标改成按今日喝水量占目标的比例灌水：空的时候只剩描边，喝得越多水位越高，达标灌满 |
 | v0.3.7（已完成） | 更新下载换源 | GitHub 的附件段被卡时不再干等：下载超时即换国内镜像重取，镜像取回的文件与主源逐字节一致 |
+| v0.3.8（已完成） | Gitee 备源接上 | 检查更新同时问 Gitee 与 GitHub（版本高者胜），国内默认从 Gitee 下；发版用 publish-gitee.sh 把同一个包同步过去 |
 | v0.4.0 | 多端体验 | 手机端配置引导页、快捷指令接入、iCloud 数据同步评估、通知分组与摘要 |
 | v1.0.0 | 成熟 | 开发者签名与公证、发布流程自动化、版本检查与回滚策略 |
 
@@ -444,3 +445,19 @@ DrinkWater 是一个常驻 macOS 菜单栏的轻量提醒工具，用可组合�
 测试 107 → 110（GitHub 补镜像、非 GitHub 不镜像、队列顺序与去重）。
 
 **待办（要用户账号）**：真做 Gitee 备源需要 ① 用户建 Gitee 仓库并开启「从 GitHub 强制同步」，② 生成访问令牌，③ 在 `Configuration.sources` 里加一条 `gitee.com/api/v5/repos/<owner>/<repo>/releases/latest` 与页面模板。目前用镜像兜底，不依赖账号。
+
+**v0.3.8 交付说明**
+
+背景：v0.3.7 修的是「下不动」，靠的是第三方镜像（`ghfast.top` / `gh-proxy.com`）。镜像好用但不受自己控制，所以补一条自己的备源：代码镜像在 `gitee.com/Micestark/drink-water`（`git@gitee.com:Micestark/drink-water.git`，已推 main 与全部 tag）。
+
+方案：`Configuration.default` 从一条源变成两条——Gitee 在前、GitHub 在后。检查时并发问，取版本更高者；某个源 404（这个版本还没同步过去）按「这个源没有」处理，不误报失败。同名版本两边都有时，界面默认让人从排在前面的 Gitee 下。
+
+发版流程多一步：`GITEE_TOKEN=… ./publish-gitee.sh 0.3.8 notes.md`。脚本走 Gitee API v5 建 release、传 dmg 附件，可重复执行（release 已存在就只补附件）。Gitee 没有 CLI，这一步替代 `gh release create`。
+
+坑：Gitee 的 release JSON 不带 `html_url`，页面地址得用 `pageTemplate` 拼；附件信息里也没有 `size`，`UpdateAsset.byteCount` 允许 -1，界面此时不显示体积。另外 Gitee 的「从 GitHub 同步仓库」只同步代码、不同步 release，所以每个版本都得主动发一次——这也是要写脚本的原因。
+
+测试 110 → 112（两条源的顺序与地址、Gitee 页面模板）。
+
+**发版清单（两个远端）**
+
+1. `git push origin main --tags` → 2. `git push gitee main --tags` → 3. `./make-app.sh` → 4. `gh release create vX.Y.Z dist/drinkwater-X.Y.Z.dmg --latest` → 5. `GITEE_TOKEN=… ./publish-gitee.sh X.Y.Z notes.md`

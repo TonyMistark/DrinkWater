@@ -132,9 +132,10 @@ struct UpdateSource: Equatable {
 /// 3. **节流**——成功后 24 小时内不再查，失败 1 小时后才重试。
 ///
 /// 发布源可以有多个：检查时**并发**查、都等到结果再比较，取版本更高者；
-/// 一个源挂了就用另一个，全挂才算检查失败。目前只配了 GitHub——Gitee 那边
-/// 还没有仓库，等镜像建好再往 `sources` 里加一条就是。真正的下载兜底在
-/// `UpdateMirror`：GitHub 的文件段被卡时常有，那边会自动借道镜像。
+/// 一个源挂了就用另一个，全挂才算检查失败。现在配了 Gitee 与 GitHub 两条
+/// （Gitee 是 `gitee.com/Micestark/drink-water`，发版时用 `publish-gitee.sh`
+/// 同步一份过去）。下载还有第三层兜底：`UpdateMirror` 会给 GitHub 直链补
+/// 国内镜像——那边的文件段被卡是常事。
 /// 网络、当前版本、时钟、UserDefaults 全部注入，测试不碰真实网络。
 @MainActor
 final class UpdateChecker: ObservableObject {
@@ -168,6 +169,13 @@ final class UpdateChecker: ObservableObject {
         static let `default` = Configuration(
             currentVersion: UpdateChecker.bundleVersion(),
             sources: [
+                // 国内先查 Gitee：同一个版本两边都有时，默认让人从快的那个下。
+                // 版本号谁高听谁的，所以 Gitee 忘了发也不会把 GitHub 的新版盖住。
+                Source(
+                    name: "Gitee",
+                    endpoint: URL(string: "https://gitee.com/api/v5/repos/Micestark/drink-water/releases/latest")!,
+                    pageTemplate: "https://gitee.com/Micestark/drink-water/releases/tag/{}"
+                ),
                 Source(
                     name: "GitHub",
                     endpoint: URL(string: "https://api.github.com/repos/TonyMistark/DrinkWater/releases/latest")!
