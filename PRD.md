@@ -453,15 +453,15 @@ DrinkWater 是一个常驻 macOS 菜单栏的轻量提醒工具，用可组合�
 
 方案：`Configuration.default` 从一条源变成两条——Gitee 在前、GitHub 在后。检查时并发问，取版本更高者；某个源 404（这个版本还没同步过去）按「这个源没有」处理，不误报失败。同名版本两边都有时，界面默认让人从排在前面的 Gitee 下。
 
-发版流程多一步：`GITEE_TOKEN=… ./publish-gitee.sh 0.3.8 notes.md`。脚本走 Gitee API v5 建 release、传 dmg 附件，可重复执行（release 已存在就只补附件）。Gitee 没有 CLI，这一步替代 `gh release create`。
+发版流程多一步：`./publish-gitee.sh 0.3.8 notes.md`。脚本走 Gitee API v5 建 release、传 dmg 附件，可重复执行（release 已存在就只补附件）。Gitee 没有 CLI，这一步替代 `gh release create`。
 
 坑：Gitee 的 release JSON 不带 `html_url`，页面地址得用 `pageTemplate` 拼；附件信息里也没有 `size`，`UpdateAsset.byteCount` 允许 -1，界面此时不显示体积。另外 Gitee 的「从 GitHub 同步仓库」只同步代码、不同步 release，所以每个版本都得主动发一次——这也是要写脚本的原因。
 
-测试 110 → 112（两条源的顺序与地址、Gitee 页面模板）。
+测试 110 → 121（两条源的顺序与地址、Gitee 页面模板、Gitee 的 JSON 少字段也能读出 dmg）。
 
 **发版清单（两个远端）**
 
-1. `git push origin main --tags` → 2. `git push gitee main --tags` → 3. `./make-app.sh` → 4. `gh release create vX.Y.Z dist/drinkwater-X.Y.Z.dmg --latest` → 5. `GITEE_TOKEN=… ./publish-gitee.sh X.Y.Z notes.md`
+1. `git push origin main --tags` → 2. `git push gitee main --tags` → 3. `./make-app.sh` → 4. `gh release create vX.Y.Z dist/drinkwater-X.Y.Z.dmg --latest` → 5. `./publish-gitee.sh X.Y.Z notes.md`（令牌自动从钥匙串取）
 
 **v0.3.9 交付说明**
 
@@ -482,4 +482,4 @@ DrinkWater 是一个常驻 macOS 菜单栏的轻量提醒工具，用可组合�
 
 **发版清单（两个远端）**
 
-1. `git push origin main --tags` → 2. `git push gitee main --tags` → 3. `./make-app.sh` → 4. `gh release create vX.Y.Z dist/drinkwater-X.Y.Z.dmg --latest` → 5. `GITEE_TOKEN=… ./publish-gitee.sh X.Y.Z notes.md`
+1. `git push origin main --tags` → 2. `git push gitee main --tags` → 3. `./make-app.sh` → 4. `gh release create vX.Y.Z dist/drinkwater-X.Y.Z.dmg --latest` → 5. `./publish-gitee.sh X.Y.Z notes.md`（令牌自动从钥匙串取）
